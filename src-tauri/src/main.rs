@@ -421,6 +421,11 @@ fn weather_refresh() {
 }
 
 #[tauri::command]
+fn calendar_open(id: String) -> Result<(), String> {
+    calendar::open(&id)
+}
+
+#[tauri::command]
 fn calendar_refresh() {
     calendar::NOW.store(true, std::sync::atomic::Ordering::SeqCst);
 }
@@ -518,6 +523,7 @@ fn main() {
             get_lyrics,
             get_calendar,
             calendar_refresh,
+            calendar_open,
             get_weather,
             update_get,
             update_check,

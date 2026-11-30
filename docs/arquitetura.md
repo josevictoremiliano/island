@@ -28,7 +28,7 @@ A janela da ilha é bem maior que a pílula visível. Para os cliques passarem p
 | `shelf.rs` | Bandeja de arquivos (guarda só caminhos) e arrastar para fora (`drag`) |
 | `links.rs` | Seus próprios sites e programas |
 | `focus.rs` | Guarda do Foco (título da janela em primeiro plano) |
-| `calendar.rs` | Agenda iCal (eventos repetidos via `rrule`) e aviso 10 min antes |
+| `calendar.rs` | Agenda iCal (eventos repetidos via `rrule`), descrição e link da reunião, aviso 10 min antes; só abre links http(s) |
 | `weather.rs` | Clima pelo Open-Meteo |
 | `account_usage.rs` | Opcional: uso do plano Claude pelo login do Claude Code (só se você ligar) |
 | `codex_usage.rs` | Uso do plano do Codex lido dos arquivos de sessão dele |

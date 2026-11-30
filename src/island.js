@@ -128,8 +128,8 @@ function renderBar() {
     else if (s.state === 'running') parts.push(`<i class="spin" style="--c:${c}"></i><span class="txt">${name} · ${esc(s.detail)}</span><span class="muted">${fmtDur(Date.now() - s.started_at)}</span>`);
     else if (s.state === 'error') parts.push(`<span class="check" style="--c:${c}">${ICON.alert}</span><span class="txt">${name}: erro</span>`);
     else parts.push(`<span class="check" style="--c:${c}">${ICON.check}</span><span class="txt">${name} pronto</span><span class="muted">${fmtDur(s.ended_at - s.started_at)}</span>`);
-  } else if (S?.cfg.apps.calendar && nextEvent() && nextEvent().start - Date.now() <= 15 * 60000) {
-    const e = nextEvent(), mins = Math.max(0, Math.round((e.start - Date.now()) / 60000));
+  } else if (S?.cfg.apps.calendar && barEvent()) {
+    const e = barEvent(), mins = Math.max(0, Math.round((e.start - Date.now()) / 60000));
     parts.push(`<i class="dot${mins <= 5 ? ' pulse' : ''}" style="--c:#7fb2ff"></i><span class="txt">${e.start <= Date.now() ? 'Agora' : mins === 0 ? 'Começando' : `Em ${mins} min`} · <b>${esc(e.title)}</b></span>`);
   } else if (S?.cfg.apps.music && M?.playing) {
     parts.push(`<i class="mini-art" style="${M.art ? `background-image:url('${M.art}')` : ''}"></i><span class="txt"><b>${esc(M.title)}</b>${M.artist ? ' · ' + esc(M.artist) : ''}</span><span class="eq"><i></i><i></i><i></i></span>`);
@@ -423,6 +423,22 @@ function nextEvent() {
   const now = Date.now();
   return (CAL?.events || []).find(e => !e.all_day && e.end > now) || null;
 }
+// The bar shows an event from 15 min before until 10 min after it starts (not the whole meeting),
+// and never one you took off it.
+const EV_BEFORE = 15 * 60000, EV_AFTER = 10 * 60000;
+let calHidden = new Set(JSON.parse(localStorage.getItem('ilha.calHidden') || '[]'));
+let openEv = null; // the event whose details are open in the list
+function barEvent() {
+  const now = Date.now();
+  return (CAL?.events || []).find(e => !e.all_day && !calHidden.has(e.id) && e.start - now <= EV_BEFORE && now < Math.min(e.end, e.start + EV_AFTER)) || null;
+}
+function hideFromBar(id) {
+  calHidden.add(id);
+  const alive = new Set((CAL?.events || []).map(e => e.id));
+  calHidden = new Set([...calHidden].filter(x => alive.has(x)));
+  localStorage.setItem('ilha.calHidden', JSON.stringify([...calHidden]));
+}
+const linkLabel = l => /meet\.google|zoom\.us|teams\.|webex|whereby|jit\.si/i.test(l) ? 'Entrar' : 'Abrir link';
 function renderCal() {
   const box = $('#calList');
   if (!S?.cfg.calendar_url) { box.innerHTML = `<div class="empty"><b>Agenda não conectada</b>Cole o link iCal da sua agenda em Configurações → Apps → Agenda.</div>`; return; }
@@ -434,9 +450,19 @@ function renderCal() {
   for (const e of events.slice(0, 25)) {
     const label = dayLabel(e.start);
     if (label !== day) { day = label; html += `<div class="day">${esc(label)}</div>`; }
-    const live = e.start <= now && e.end > now;
-    const when = e.all_day ? 'dia todo' : live ? 'agora' : `${hm(e.start)}–${hm(e.end)}`;
-    html += `<div class="ev${live ? ' now' : ''}"><i></i><div class="tx"><b>${esc(e.title)}</b>${e.location ? `<span>${esc(e.location)}</span>` : ''}</div><div class="when">${when}</div></div>`;
+    const live = e.start <= now && e.end > now, open = openEv === e.id;
+    const when = e.all_day ? 'dia todo' : live ? `agora · até ${hm(e.end)}` : `${hm(e.start)}–${hm(e.end)}`;
+    // a meeting about to start (or going on) gets its button right on the row
+    const quick = e.link && !e.all_day && e.start - now <= EV_BEFORE ? `<button class="btn go" data-evgo="${esc(e.id)}">${linkLabel(e.link)}</button>` : '';
+    let more = '';
+    if (open) {
+      const btns = [
+        e.link ? `<button class="btn go" data-evgo="${esc(e.id)}">${linkLabel(e.link)}</button><button class="btn" data-evcopy="${esc(e.id)}">Copiar link</button>` : '',
+        barEvent()?.id === e.id ? `<button class="btn" data-evhide="${esc(e.id)}">Tirar da barra</button>` : '',
+      ].join('');
+      more = `<div class="evmore">${e.description ? `<p>${esc(e.description)}</p>` : '<p class="muted">Sem descrição.</p>'}${btns ? `<div class="btns">${btns}</div>` : ''}</div>`;
+    }
+    html += `<div class="ev${live ? ' now' : ''}${open ? ' open' : ''}" data-ev="${esc(e.id)}"><i></i><div class="tx"><b>${esc(e.title)}</b>${e.location ? `<span>${esc(e.location)}</span>` : ''}${more}</div><div class="when">${when}${open ? '' : quick}</div></div>`;
   }
   box.innerHTML = `<div class="cal">${html}</div>`;
 }
@@ -844,7 +870,30 @@ listen('hover', e => {
     collapseTimer = setTimeout(() => { armed = false; render(); }, 220);
   }
 });
-$('#bar').addEventListener('click', () => { armed = true; clearTimeout(intentTimer); render(); });
+$('#bar').addEventListener('click', () => {
+  // clicking an event in the bar opens it in the calendar tab
+  const ev = !focusSession() && S?.cfg.apps.calendar ? barEvent() : null;
+  if (ev) { openEv = ev.id; setTab('cal'); renderCal(); }
+  armed = true; clearTimeout(intentTimer); render();
+});
+// calendar: a row opens its details; its buttons join the meeting, copy the link or take it off the bar
+$('#calList').addEventListener('click', async e => {
+  const go = e.target.closest('[data-evgo]'), copy = e.target.closest('[data-evcopy]'), hide = e.target.closest('[data-evhide]');
+  if (go) {
+    try { await invoke('calendar_open', { id: go.dataset.evgo }); armed = false; render(); }
+    catch (err) { toast(String(err), true); }
+    return;
+  }
+  if (copy) {
+    const ev = CAL?.events.find(x => x.id === copy.dataset.evcopy);
+    if (ev?.link) { await navigator.clipboard.writeText(ev.link).then(() => toast('Link copiado'), () => toast('Não consegui copiar', true)); }
+    return;
+  }
+  if (hide) { hideFromBar(hide.dataset.evhide); renderCal(); renderBar(); return; }
+  if (e.target.closest('.evmore')) return; // reading or selecting the notes keeps them open
+  const row = e.target.closest('[data-ev]');
+  if (row) { openEv = openEv === row.dataset.ev ? null : row.dataset.ev; renderCal(); }
+});
 $('#line').addEventListener('click', () => setTucked(false));
 // No browser menu ("Inspect"…): right click folds / unfolds the island instead. Text fields keep their menu.
 document.addEventListener('contextmenu', e => {

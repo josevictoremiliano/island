@@ -24,6 +24,10 @@ pub struct Event {
     pub end: i64,
     pub all_day: bool,
     pub location: String,
+    /// the event's notes, as plain text (no HTML, no Google's "join with Meet" block)
+    pub description: String,
+    /// the meeting address (Meet, Zoom, Teams…) or the event's own link; only http(s)
+    pub link: String,
 }
 
 #[derive(Serialize, Clone, Default)]
@@ -88,6 +92,86 @@ fn find<'a>(ev: &'a [Prop], name: &str) -> Option<&'a Prop> {
 
 fn unescape(s: &str) -> String {
     s.replace("\\n", " ").replace("\\N", " ").replace("\\,", ",").replace("\\;", ";").replace("\\\\", "\\")
+}
+
+/// Like unescape, but keeps the line breaks (for notes).
+fn unescape_lines(s: &str) -> String {
+    s.replace("\\n", "\n").replace("\\N", "\n").replace("\\,", ",").replace("\\;", ";").replace("\\\\", "\\")
+}
+
+/// Notes as plain text: Google may send HTML, and appends a "-::~:~::~" block with the Meet instructions.
+fn clean_notes(raw: &str) -> String {
+    let mut s = unescape_lines(raw);
+    if let Some(i) = s.find("-::~") {
+        s.truncate(i);
+    }
+    let s = s.replace("<br>", "\n").replace("<br/>", "\n").replace("<br />", "\n").replace("</p>", "\n").replace("</li>", "\n");
+    let mut out = String::new();
+    let mut tag = false;
+    for c in s.chars() {
+        match c {
+            '<' => tag = true,
+            '>' if tag => tag = false,
+            _ if !tag => out.push(c),
+            _ => {}
+        }
+    }
+    let out = out.replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&");
+    let mut text = out.lines().map(str::trim_end).collect::<Vec<_>>().join("\n");
+    while text.contains("\n\n\n") {
+        text = text.replace("\n\n\n", "\n\n");
+    }
+    let text = text.trim();
+    if text.chars().count() > 800 { text.chars().take(800).collect::<String>() + "…" } else { text.to_string() }
+}
+
+fn is_web(s: &str) -> bool {
+    let l = s.trim().to_ascii_lowercase();
+    l.starts_with("https://") || l.starts_with("http://")
+}
+
+/// Every http(s) address in a text.
+fn urls(text: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut rest = text;
+    while let Some(i) = rest.find("http") {
+        let tail = &rest[i..];
+        let end = tail.find(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | ')' | ']')).unwrap_or(tail.len());
+        let url = tail[..end].trim_end_matches(['.', ',', ';']);
+        if is_web(url) {
+            found.push(url.to_string());
+        }
+        rest = &tail[end.max(4)..];
+    }
+    found
+}
+
+/// The meeting address: Google's conference property, then a known meeting site in the place or notes,
+/// then the event's URL, then any address in the place or notes.
+fn meeting_link(ev: &[Prop]) -> String {
+    const SITES: [&str; 7] = ["meet.google.com", "zoom.us", "teams.microsoft.com", "teams.live.com", "webex.com", "whereby.com", "meet.jit.si"];
+    if let Some(p) = find(ev, "X-GOOGLE-CONFERENCE").filter(|p| is_web(&p.value)) {
+        return p.value.trim().to_string();
+    }
+    let text = ["LOCATION", "DESCRIPTION"].iter().filter_map(|n| find(ev, n)).map(|p| unescape(&p.value)).collect::<Vec<_>>().join(" ");
+    let all = urls(&text);
+    if let Some(u) = all.iter().find(|u| SITES.iter().any(|s| u.to_ascii_lowercase().contains(s))) {
+        return u.clone();
+    }
+    if let Some(p) = find(ev, "URL").filter(|p| is_web(&p.value)) {
+        return p.value.trim().to_string();
+    }
+    all.into_iter().next().unwrap_or_default()
+}
+
+/// Opens an event's link in the browser. Only web addresses: a calendar anyone can invite you to
+/// must never be able to start a program.
+pub fn open(id: &str) -> Result<(), String> {
+    let link = current().and_then(|c| c.events.into_iter().find(|e| e.id == id)).map(|e| e.link).unwrap_or_default();
+    if !is_web(&link) {
+        return Err("Esse evento não tem link.".into());
+    }
+    std::process::Command::new("explorer.exe").arg(link.trim()).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// (moment in UTC, all day)
@@ -165,6 +249,8 @@ fn parse(text: &str) -> Vec<Event> {
         let uid = prop("UID").map(|p| p.value.clone()).unwrap_or_default();
         let title = prop("SUMMARY").map(|p| unescape(&p.value)).filter(|t| !t.trim().is_empty()).unwrap_or_else(|| "(sem título)".into());
         let location = prop("LOCATION").map(|p| unescape(&p.value)).unwrap_or_default();
+        let description = prop("DESCRIPTION").map(|p| clean_notes(&p.value)).unwrap_or_default();
+        let link = meeting_link(ev);
         let mut starts = vec![start];
         if let Some(rule) = prop("RRULE") {
             if prop("RECURRENCE-ID").is_none() {
@@ -201,6 +287,8 @@ fn parse(text: &str) -> Vec<Event> {
                 end: e.timestamp_millis(),
                 all_day,
                 location: location.clone(),
+                description: description.clone(),
+                link: link.clone(),
             });
         }
     }
@@ -303,5 +391,20 @@ mod tests {
         assert_eq!(weekly_left.len(), 1, "{titles:?}");
         assert_eq!(weekly_left[0].start / 1000, (weekly + chrono::Duration::days(14)).timestamp());
         assert!(events.iter().find(|e| e.title == "Feriado").unwrap().all_day);
+    }
+
+    #[test]
+    fn finds_the_meeting_link_and_cleans_the_notes() {
+        let p = |line: &str| parse_prop(line).unwrap();
+        let ev = vec![
+            p("LOCATION:Sala 2"),
+            p(r"DESCRIPTION:Pauta:<br>- números\nVeja https://docs.example.com/a.\n\n-::~:~::~:~:~\nJoin: https://meet.google.com/abc-defg-hij"),
+        ];
+        assert_eq!(meeting_link(&ev), "https://meet.google.com/abc-defg-hij");
+        assert_eq!(clean_notes(&find(&ev, "DESCRIPTION").unwrap().value), "Pauta:\n- números\nVeja https://docs.example.com/a.");
+        let google = vec![p("X-GOOGLE-CONFERENCE:https://meet.google.com/xyz"), p("DESCRIPTION:nada")];
+        assert_eq!(meeting_link(&google), "https://meet.google.com/xyz");
+        assert_eq!(meeting_link(&[p(r"LOCATION:C:\Windows\calc.exe")]), "");
+        assert_eq!(meeting_link(&[p("LOCATION:https://zoom.us/j/1, sala 3")]), "https://zoom.us/j/1");
     }
 }

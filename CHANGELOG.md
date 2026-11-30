@@ -2,6 +2,16 @@
 
 Todas as mudanças da Ilha. O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.1.4] - 2026-11-30
+
+### Adicionado
+- Agenda: clique num evento para ver a descrição. Se ele tiver link de reunião (Google Meet, Zoom, Teams…) ou qualquer link, aparecem os botões **Entrar** e **Copiar link**. Perto da hora, o botão Entrar fica direto na linha do evento.
+- Clicar no evento que está na barra abre a ilha já nele.
+
+### Mudado
+- Uma reunião não toma mais o lugar da hora o tempo todo: ela aparece na barra 15 min antes e sai 10 min depois de começar. Dá para tirar antes com **Tirar da barra**.
+- Por segurança, a agenda só abre links da web (nunca um programa), mesmo que o convite venha de outra pessoa.
+
 ## [0.1.3] - 2026-11-26
 
 ### Corrigido

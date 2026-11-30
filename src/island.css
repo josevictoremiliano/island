@@ -255,7 +255,18 @@ html[data-material] #island.tucked { background: transparent; box-shadow: none; 
 .ev .tx { flex: 1; min-width: 0; }
 .ev b { display: block; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ev span { font-size: 11.5px; color: #8d8d96; }
-.ev .when { font-size: 12px; color: #c4c4cb; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ev .when { font-size: 12px; color: #c4c4cb; font-variant-numeric: tabular-nums; white-space: nowrap; display: flex; align-items: center; gap: 8px; }
+.ev { cursor: pointer; }
+.ev:hover { border-color: #2c2c34; }
+.ev.open { align-items: flex-start; border-color: #2c2c34; }
+.ev.open b { white-space: normal; }
+.ev .btn.go { background: #7fb2ff; color: #000; padding: 4px 11px; font-size: 12px; }
+.ev .btn.go:hover { background: #9cc3ff; }
+.evmore { margin-top: 6px; cursor: auto; }
+.evmore p { font-size: 12px; line-height: 1.45; color: #b5b5bd; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 110px; overflow: auto; margin: 0 0 8px; user-select: text; }
+.evmore p.muted { color: #6f6f78; }
+.evmore .btns { justify-content: flex-start; }
+.evmore .btn { padding: 4px 11px; font-size: 12px; }
 
 /* focus guard */
 .guard {
