@@ -145,20 +145,24 @@ listen('hover', e => {
     collapseTimer = setTimeout(() => { armed = false; render(); }, 220);
   }
 });
-$('#bar').addEventListener('click', () => {
-  // clicking an event in the bar opens it in the calendar tab
-  const ev = !focusSession() && S?.cfg.apps.calendar ? barEvent() : null;
-  if (ev) { openEv = ev.id; setTab('cal'); renderCal(); }
+$('#bar').addEventListener('click', async e => {
+  // a button in the bar acts without opening the island
+  const act = e.target.closest('[data-baract]');
+  if (act) {
+    e.stopPropagation();
+    if (act.dataset.baract === 'join') joinMeeting(act.dataset.id);
+    return;
+  }
+  // clicking the bar opens the island on what it shows
+  const main = BAR.main;
+  if (main?.tab) setTab(main.tab);
+  if (main?.kind === 'event') { openEv = main.ev.id; renderCal(); }
   armed = true; clearTimeout(intentTimer); render();
 });
 // calendar: a row opens its details; its buttons join the meeting, copy the link or take it off the bar
 $('#calList').addEventListener('click', async e => {
   const go = e.target.closest('[data-evgo]'), copy = e.target.closest('[data-evcopy]'), hide = e.target.closest('[data-evhide]');
-  if (go) {
-    try { await invoke('calendar_open', { id: go.dataset.evgo }); armed = false; render(); }
-    catch (err) { toast(String(err), true); }
-    return;
-  }
+  if (go) return joinMeeting(go.dataset.evgo);
   if (copy) {
     const ev = CAL?.events.find(x => x.id === copy.dataset.evcopy);
     if (ev?.link) { await navigator.clipboard.writeText(ev.link).then(() => toast('Link copiado'), () => toast('Não consegui copiar', true)); }

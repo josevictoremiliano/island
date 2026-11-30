@@ -51,6 +51,7 @@ Scripts comuns (não módulos), carregados em ordem pelo `island.html`. Eles div
 
 | Arquivo | Parte |
 |---|---|
+| `logic.js` | Regras sem tela (barra, agenda, notas, abas), testadas com `npm test` |
 | `core.js` | Estado, utilitários, `focusSession`, toast, som |
 | `bar.js` | A barra compacta |
 | `ai.js` | Aba IA e uso dos planos |
@@ -68,4 +69,4 @@ Scripts comuns (não módulos), carregados em ordem pelo `island.html`. Eles div
 
 ## Avisos
 
-Tudo que avisa passa por `Core::notice(id, título, texto)`. A escolha por tipo (cartão, Windows ou desligado) fica em `config.notices`. Com a ilha escondida (tela cheia), um cartão vira notificação do Windows. A lista de tipos está em `settings.js` (`NOTICES`) e as cores/ícones em `island.js` (`NOTICE`).
+Tudo que avisa passa por `Core::notice(id, título, texto)`. A escolha por tipo (cartão, Windows ou desligado) fica em `config.notices`. Com a ilha escondida (tela cheia), um cartão vira notificação do Windows. A lista de tipos está em `settings.js` (`NOTICES`) e as cores/ícones em `src/island/notices.js` (`NOTICE`).

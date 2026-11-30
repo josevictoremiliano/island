@@ -2,14 +2,11 @@
 // ---------- notes ----------
 // Several notes, each plain text. A line "- [ ] x" is a task: in the view you tick its box.
 // Clicking the text edits it; leaving the box goes back to the view.
-const NOTES_MAX = 12, TASK = /^(\s*)[-*] \[( |x|X)\] ?(.*)$/;
+const NOTES_MAX = 12, { TASK } = LOGIC;
 let NOTES = { list: [], cur: '' }, noteTimer = 0, noteEditing = false, delArmed = 0;
 const newNote = (text = '') => ({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text, updated: Date.now() });
 const curNote = () => NOTES.list.find(n => n.id === NOTES.cur) || NOTES.list[0];
-function noteTitle(n) {
-  const line = (n.text.split('\n').find(l => l.trim()) || '').replace(TASK, '$3').replace(/^#+\s*/, '').trim();
-  return line ? (line.length > 16 ? line.slice(0, 15) + '…' : line) : 'Nova nota';
-}
+const noteTitle = n => LOGIC.noteTitle(n.text);
 function saveNotes() {
   clearTimeout(noteTimer);
   noteTimer = setTimeout(() => invoke('set_notes', { json: JSON.stringify(NOTES) }).catch(err => toast(String(err), true)), 400);
@@ -30,8 +27,8 @@ function renderNotes() {
       return `<div data-line="${i}"${/^#+\s/.test(l) ? ' class="h"' : ''}>${esc(l.replace(/^#+\s*/, '')) || '&nbsp;'}</div>`;
     }).join('');
   }
-  const tasks = n.text.split('\n').filter(l => TASK.test(l)), done = tasks.filter(l => !/\[ \]/.test(l)).length;
-  $('#ninfo').textContent = tasks.length ? `${done} de ${tasks.length} feitas` : '';
+  const st = LOGIC.taskStats(n.text);
+  $('#ninfo').textContent = st.total ? `${st.done} de ${st.total} feitas` : '';
   $('#nDel').textContent = Date.now() < delArmed ? 'Apagar mesmo?' : 'Apagar';
   $('#nDel').classList.toggle('deny', Date.now() < delArmed);
 }
@@ -57,9 +54,7 @@ $('#note').addEventListener('keydown', e => {
 $('#nview').addEventListener('click', e => {
   const n = curNote(), tick = e.target.closest('[data-tick]');
   if (tick) {
-    const lines = n.text.split('\n'), i = Number(tick.dataset.tick);
-    lines[i] = lines[i].replace(/\[( |x|X)\]/, m => m === '[ ]' ? '[x]' : '[ ]');
-    setNoteText(n, lines.join('\n')); renderNotes();
+    setNoteText(n, LOGIC.toggleTask(n.text, Number(tick.dataset.tick))); renderNotes();
     return;
   }
   const row = e.target.closest('[data-line]');

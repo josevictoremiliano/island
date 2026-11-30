@@ -11,15 +11,10 @@ function nextEvent() {
   const now = Date.now();
   return (CAL?.events || []).find(e => !e.all_day && e.end > now) || null;
 }
-// The bar shows an event from 15 min before until 10 min after it starts (not the whole meeting),
-// and never one you took off it.
-const EV_BEFORE = 15 * 60000, EV_AFTER = 10 * 60000;
+const { EV_BEFORE } = LOGIC;
 let calHidden = new Set(JSON.parse(localStorage.getItem('ilha.calHidden') || '[]'));
 let openEv = null; // the event whose details are open in the list
-function barEvent() {
-  const now = Date.now();
-  return (CAL?.events || []).find(e => !e.all_day && !calHidden.has(e.id) && e.start - now <= EV_BEFORE && now < Math.min(e.end, e.start + EV_AFTER)) || null;
-}
+const barEvent = () => LOGIC.eventInBar(CAL?.events, calHidden, Date.now());
 function hideFromBar(id) {
   calHidden.add(id);
   const alive = new Set((CAL?.events || []).map(e => e.id));
@@ -53,4 +48,9 @@ function renderCal() {
     html += `<div class="ev${live ? ' now' : ''}${open ? ' open' : ''}" data-ev="${esc(e.id)}"><i></i><div class="tx"><b>${esc(e.title)}</b>${e.location ? `<span>${esc(e.location)}</span>` : ''}${more}</div><div class="when">${when}${open ? '' : quick}</div></div>`;
   }
   box.innerHTML = `<div class="cal">${html}</div>`;
+}
+
+async function joinMeeting(id) {
+  try { await invoke('calendar_open', { id }); armed = false; render(); }
+  catch (err) { toast(String(err), true); }
 }

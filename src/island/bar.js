@@ -26,43 +26,63 @@ function slot(kind, now) {
 let VOL = null, volUntil = 0;
 const SPEAKER = m => m ? '<svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4zM23 9l-6 6M17 9l6 6"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>';
 
+// Everything going on now, as activities (see LOGIC.pick): the strongest takes the bar, the next one sits on the right.
+function activities() {
+  const now = Date.now(), list = [];
+  if (now < testUntil) list.push({ kind: 'test', pri: LOGIC.PRI.test, glow: 'var(--done)', main: `<span class="check" style="--c:var(--done)">${ICON.check}</span><span class="txt"><b>Teste</b> · assim ela avisa</span>` });
+  const s = focusSession(), pri = LOGIC.sessionPri(s);
+  if (s && pri != null && !LOGIC.sessionStale(s, now)) {
+    const c = color(s.state), name = `<b>${esc(s.project || (s.agent === 'codex' ? 'Codex' : 'Claude Code'))}</b>`;
+    let main, side;
+    if (s.permission) { main = `<i class="dot pulse" style="--c:${c}"></i><span class="txt">${name} quer permissão</span>`; side = `<i class="dot pulse" style="--c:${c}"></i>`; }
+    else if (s.state === 'question') { main = `<i class="dot pulse" style="--c:${c}"></i><span class="txt">${name} precisa de você</span>`; side = `<i class="dot pulse" style="--c:${c}"></i>`; }
+    else if (s.state === 'running') { main = `<i class="spin" style="--c:${c}"></i><span class="txt">${name} · ${esc(s.detail)}</span><span class="muted">${fmtDur(now - s.started_at)}</span>`; side = `<i class="spin" style="--c:${c}"></i><span class="muted">${fmtDur(now - s.started_at)}</span>`; }
+    else if (s.state === 'error') { main = `<span class="check" style="--c:${c}">${ICON.alert}</span><span class="txt">${name}: erro</span>`; side = `<span class="check" style="--c:${c}">${ICON.alert}</span>`; }
+    else { main = `<span class="check" style="--c:${c}">${ICON.check}</span><span class="txt">${name} pronto</span><span class="muted">${fmtDur(s.ended_at - s.started_at)}</span>`; side = `<span class="check" style="--c:${c}">${ICON.check}</span>`; }
+    list.push({ kind: 'ai', pri, tab: 'ai', main, side, glow: c });
+  }
+  const e = S?.cfg.apps.calendar ? barEvent() : null;
+  if (e) {
+    const mins = Math.max(0, Math.round((e.start - now) / 60000)), when = e.start <= now ? 'Agora' : mins === 0 ? 'Começando' : `Em ${mins} min`;
+    const dot = `<i class="dot${mins <= 5 ? ' pulse' : ''}" style="--c:#7fb2ff"></i>`;
+    // the meeting's link is one click away, right in the bar
+    const go = e.link ? `<button class="bact" data-baract="join" data-id="${esc(e.id)}">${linkLabel(e.link)}</button>` : '';
+    list.push({ kind: 'event', pri: LOGIC.PRI.event, tab: 'cal', ev: e, main: `${dot}<span class="txt">${when} · <b>${esc(e.title)}</b></span>${go}`, side: `${dot}<span class="muted">${when === 'Agora' ? 'agora' : when === 'Começando' ? 'já' : mins + ' min'}</span>` });
+  }
+  if (S?.cfg.apps.music && M?.playing) {
+    const art = `<i class="mini-art" style="${M.art ? `background-image:url('${M.art}')` : ''}"></i>`;
+    list.push({ kind: 'music', pri: LOGIC.PRI.music, tab: 'music', main: `${art}<span class="txt"><b>${esc(M.title)}</b>${M.artist ? ' · ' + esc(M.artist) : ''}</span><span class="eq"><i></i><i></i><i></i></span>`, side: `${art}<span class="eq"><i></i><i></i><i></i></span>` });
+  }
+  if (S?.cfg.apps.timer && timer.running) list.push({ kind: 'timer', pri: LOGIC.PRI.timer, sidePri: 55, tab: 'timer', side: `<span class="chip">⏱ ${fmtDur(timer.left())}</span>` });
+  return list;
+}
+let BAR = { main: null, side: null };
+
 function renderBar() {
-  const s = focusSession(), now = new Date(), parts = [];
-  let resting = false;
+  const now = new Date();
   if (VOL && Date.now() < volUntil) {
     const lvl = VOL.muted ? 0 : VOL.level;
-    parts.push(`<span class="check" style="--c:#fff">${SPEAKER(VOL.muted || VOL.level === 0)}</span><span class="vol"><i style="width:${lvl}%"></i></span><span class="muted">${VOL.muted ? 'mudo' : VOL.level + '%'}</span>`);
-    $('#bar').innerHTML = parts.join('');
+    setBar(`<span class="check" style="--c:#fff">${SPEAKER(VOL.muted || VOL.level === 0)}</span><span class="vol"><i style="width:${lvl}%"></i></span><span class="muted">${VOL.muted ? 'mudo' : VOL.level + '%'}</span>`);
     return;
   }
-  if (Date.now() < testUntil) {
-    parts.push(`<span class="check" style="--c:var(--done)">${ICON.check}</span><span class="txt"><b>Teste</b> · assim ela avisa</span>`);
-  } else if (s) {
-    const c = color(s.state), name = `<b>${esc(s.project || (s.agent === 'codex' ? 'Codex' : 'Claude Code'))}</b>`;
-    if (s.permission) parts.push(`<i class="dot pulse" style="--c:${c}"></i><span class="txt">${name} quer permissão</span>`);
-    else if (s.state === 'question') parts.push(`<i class="dot pulse" style="--c:${c}"></i><span class="txt">${name} precisa de você</span>`);
-    else if (s.state === 'running') parts.push(`<i class="spin" style="--c:${c}"></i><span class="txt">${name} · ${esc(s.detail)}</span><span class="muted">${fmtDur(Date.now() - s.started_at)}</span>`);
-    else if (s.state === 'error') parts.push(`<span class="check" style="--c:${c}">${ICON.alert}</span><span class="txt">${name}: erro</span>`);
-    else parts.push(`<span class="check" style="--c:${c}">${ICON.check}</span><span class="txt">${name} pronto</span><span class="muted">${fmtDur(s.ended_at - s.started_at)}</span>`);
-  } else if (S?.cfg.apps.calendar && barEvent()) {
-    const e = barEvent(), mins = Math.max(0, Math.round((e.start - Date.now()) / 60000));
-    parts.push(`<i class="dot${mins <= 5 ? ' pulse' : ''}" style="--c:#7fb2ff"></i><span class="txt">${e.start <= Date.now() ? 'Agora' : mins === 0 ? 'Começando' : `Em ${mins} min`} · <b>${esc(e.title)}</b></span>`);
-  } else if (S?.cfg.apps.music && M?.playing) {
-    parts.push(`<i class="mini-art" style="${M.art ? `background-image:url('${M.art}')` : ''}"></i><span class="txt"><b>${esc(M.title)}</b>${M.artist ? ' · ' + esc(M.artist) : ''}</span><span class="eq"><i></i><i></i><i></i></span>`);
-  } else if (S) {
+  if (!S) return;
+  BAR = LOGIC.pick(activities());
+  const { main, side } = BAR, parts = [];
+  if (main) parts.push(main.main);
+  else {
     // nothing going on: your chosen left · clock · right
-    resting = true;
     const left = slot(S.cfg.rest_left, now), right = slot(S.cfg.rest_right, now);
     const mid = S.cfg.rest_clock !== false && S.cfg.apps.clock !== false ? `<span class="clock">${clock(now)}</span>` : '';
     parts.push(left, mid, right);
-    if (!left && !mid && !right) parts.push(`<span class="eyes"><i></i><i></i></span>`);
+    if (!left && !mid && !right && !side) parts.push(`<span class="eyes"><i></i><i></i></span>`);
   }
-  if (S?.cfg.apps.timer && timer.running) parts.push(`<span class="chip">⏱ ${fmtDur(timer.left())}</span>`);
-  // while the AI works, its usage rings stay on the right; otherwise (music, an event…) they only show
-  // if you chose them as a resting item
-  const wantUsage = s || S?.cfg.rest_left === 'usage' || S?.cfg.rest_right === 'usage';
-  if (S?.cfg.apps.usage && !resting && wantUsage) parts.push(usageChips());
-  $('#bar').innerHTML = parts.filter(Boolean).join('');
-  const glow = s && Date.now() >= testUntil ? (s.state === 'done' || s.state === 'error' ? color(s.state) : color(s.state)) : Date.now() < testUntil ? 'var(--done)' : 'transparent';
-  island.style.setProperty('--glow', s || Date.now() < testUntil ? glow : 'transparent');
+  if (side) parts.push(`<span class="side">${side.side}</span>`);
+  // the usage rings go on the right while the AI works, or if you chose them as a resting item; a side item wins the room
+  const s = focusSession(), wantUsage = s || S.cfg.rest_left === 'usage' || S.cfg.rest_right === 'usage';
+  if (S.cfg.apps.usage && main && !side && wantUsage) parts.push(usageChips());
+  setBar(parts.filter(Boolean).join(''));
+  island.style.setProperty('--glow', main?.glow || 'transparent');
 }
+// only touch the bar when it changed: replacing it under the mouse would swallow a click on its button
+let barHtml = '';
+function setBar(html) { if (html !== barHtml) { barHtml = html; $('#bar').innerHTML = html; } }
