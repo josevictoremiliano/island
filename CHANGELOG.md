@@ -2,6 +2,32 @@
 
 Todas as mudanças da Ilha. O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.2.0] - 2026-11-30
+
+### Adicionado
+- **Duas coisas na barra ao mesmo tempo**: a mais importante no meio e a seguinte compacta à direita (por exemplo, a reunião e a capa da música tocando, ou o timer).
+- **Entrar** direto na barra quando uma reunião com link está começando, sem abrir a ilha.
+- **Atalhos globais** (Configurações → Geral):
+  - **Ctrl+Alt+N**: anota uma tarefa. Enter salva, Esc cancela, e o teclado volta para a janela onde você estava.
+  - **Ctrl+Alt+J**: entra na reunião.
+  - **Permitir / negar o pedido da IA**: vêm desligados. Pedem dois toques, e o primeiro mostra o que vai ser permitido.
+- **Ordem das abas** em Configurações → Apps.
+- **Escolher o monitor** da ilha em Configurações → Ilha (aparece com mais de uma tela).
+- **Focar numa tarefa**: o ▶ numa tarefa da nota inicia o timer nela, e no fim a ilha pergunta se é para marcar como feita.
+- Agenda: "Atualizada há…" e botão **Atualizar** na aba.
+- Uma dica na primeira vez, com os gestos que ninguém descobre sozinho.
+
+### Mudado
+- A ilha abre na aba do que está acontecendo (pedido da IA, reunião, timer).
+- Um "pronto" da IA sai da barra depois de 15 minutos, mesmo sem você abrir a ilha. Ele continua na aba IA.
+- Esconder em tela cheia agora olha a tela onde a ilha está.
+
+### Segurança
+- A janela da ilha ganhou uma política de conteúdo (CSP).
+- Salvar configurações, ligar ganchos, instalar atualização, escolher programa e sair agora só funcionam pela janela de Configurações.
+- A ilha só abre os sites e programas que você cadastrou.
+- Antes, um convite de agenda ou um nome de música malicioso que escapasse da tela poderia tentar rodar um programa. Agora não tem como.
+
 ## [0.1.5] - 2026-11-30
 
 ### Adicionado
