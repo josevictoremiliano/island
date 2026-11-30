@@ -222,6 +222,18 @@ fn set_note(core: Shared, text: String) {
     let _ = write_atomic(&core.note_path(), &text);
 }
 
+/// All notes, as the island's own JSON ("" before the first save: the island then starts from note.txt).
+#[tauri::command]
+fn get_notes(core: Shared) -> String {
+    std::fs::read_to_string(core.note_path().with_file_name("notes.json")).unwrap_or_default()
+}
+
+#[tauri::command]
+fn set_notes(core: Shared, json: String) -> Result<(), String> {
+    serde_json::from_str::<serde_json::Value>(&json).map_err(|e| e.to_string())?;
+    write_atomic(&core.note_path().with_file_name("notes.json"), &json).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn notify(core: Shared, title: String, body: String) {
     core.notify(&title, &body)
@@ -496,6 +508,8 @@ fn main() {
             notice,
             get_note,
             set_note,
+            get_notes,
+            set_notes,
             notify,
             test_notify,
             open_settings_cmd,

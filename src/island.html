@@ -84,7 +84,17 @@
       </section>
 
       <section id="tab-note" class="tab">
-        <textarea id="note" placeholder="Uma nota rápida, sempre à mão…" spellcheck="false"></textarea>
+        <div class="ntabs" id="ntabs"></div>
+        <div class="nbody">
+          <div id="nview" tabindex="0" title="Clique para editar"></div>
+          <textarea id="note" placeholder="Uma nota rápida, sempre à mão…&#10;- [ ] assim vira uma tarefa" spellcheck="false"></textarea>
+        </div>
+        <div class="nfoot">
+          <span class="muted" id="ninfo"></span>
+          <button class="btn" id="nTask" title="Adicionar uma tarefa">☐ Tarefa</button>
+          <button class="btn" id="nCopy">Copiar</button>
+          <button class="btn" id="nDel">Apagar</button>
+        </div>
       </section>
 
       <footer id="usage"></footer>

@@ -2,6 +2,16 @@
 
 Todas as mudanças da Ilha. O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.1.5] - 2026-11-30
+
+### Adicionado
+- Notas de verdade: várias notas, com abas no alto (o nome é a primeira linha) e **+** para criar outra.
+- Tarefas dentro da nota: uma linha `- [ ] algo` vira uma caixinha de marcar. O botão **Tarefa** adiciona uma, Enter numa tarefa já começa a próxima, e embaixo aparece quantas estão feitas.
+- Botões **Copiar** e **Apagar** (pede um segundo clique para apagar).
+
+### Mudado
+- Sua nota antiga vira a primeira nota da lista, e o arquivo `note.txt` continua guardado como estava.
+
 ## [0.1.4] - 2026-11-30
 
 ### Adicionado

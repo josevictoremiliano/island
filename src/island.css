@@ -198,11 +198,28 @@ html[data-material] #island.tucked { background: transparent; box-shadow: none; 
 .tbtns .primary { background: var(--busy); color: #000; }
 
 /* note */
-#note {
-  width: 100%; height: 150px; resize: none; background: #0f0f12; border: 1px solid #1f1f25; border-radius: 14px;
-  color: #eee; font: inherit; padding: 10px 12px; outline: none;
+.ntabs { display: flex; gap: 4px; margin-bottom: 6px; overflow-x: auto; scrollbar-width: none; }
+.ntabs button { flex: none; padding: 3px 10px; border-radius: 8px; background: #16161a; color: #9a9aa3; font-size: 12px; font-weight: 600; max-width: 140px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ntabs button:hover { background: #202026; color: #ddd; }
+.ntabs button.on { background: #26262c; color: #fff; }
+.ntabs button[data-note="+"] { padding: 3px 9px; }
+#note, #nview {
+  width: 100%; height: 118px; resize: none; background: #0f0f12; border: 1px solid #1f1f25; border-radius: 14px;
+  color: #eee; font: inherit; font-size: 13px; line-height: 1.5; padding: 9px 12px; outline: none; overflow: auto; display: block;
 }
-#note:focus { border-color: #34343c; }
+#note[hidden], #nview[hidden] { display: none; }
+#note:focus, #nview:focus-visible { border-color: #34343c; }
+#nview { cursor: text; white-space: pre-wrap; overflow-wrap: anywhere; }
+#nview .h { font-weight: 700; color: #fff; }
+#nview .task { display: flex; gap: 8px; align-items: flex-start; }
+#nview .task i { flex: none; width: 14px; height: 14px; margin-top: 3px; border: 1.5px solid #5a5a63; border-radius: 4px; cursor: pointer; }
+#nview .task i:hover { border-color: #9a9aa3; }
+#nview .task.done i { background: var(--done); border-color: var(--done); box-shadow: inset 0 0 0 2px #0f0f12; }
+#nview .task.done span { color: #6f6f78; text-decoration: line-through; }
+.nfoot { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+.nfoot .muted { flex: 1; font-size: 11.5px; color: #77777f; }
+.nfoot .btn { padding: 4px 11px; font-size: 12px; }
+.nfoot .btn.deny { background: color-mix(in srgb, var(--error) 35%, #24242a); }
 
 /* music */
 .mini-art { width: 20px; height: 20px; border-radius: 5px; background: #222 center/cover; flex: none; }
