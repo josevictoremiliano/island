@@ -26,7 +26,7 @@ Todas as mudanças da Ilha. O formato segue [Keep a Changelog](https://keepachan
 - A janela da ilha ganhou uma política de conteúdo (CSP).
 - Salvar configurações, ligar ganchos, instalar atualização, escolher programa e sair agora só funcionam pela janela de Configurações.
 - A ilha só abre os sites e programas que você cadastrou.
-- Antes, um convite de agenda ou um nome de música malicioso que escapasse da tela poderia tentar rodar um programa. Agora não tem como.
+- Assim, texto vindo de fora (um convite de agenda, o nome de uma música), mesmo que um dia escapasse da tela, não consegue mudar suas configurações nem abrir um programa qualquer.
 
 ## [0.1.5] - 2026-11-30
 

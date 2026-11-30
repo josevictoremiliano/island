@@ -11,21 +11,23 @@ function saveNotes() {
   clearTimeout(noteTimer);
   noteTimer = setTimeout(() => invoke('set_notes', { json: JSON.stringify(NOTES) }).catch(err => toast(String(err), true)), 400);
 }
+// the island re-renders on every state change: rewriting the notes under the mouse would swallow a click
+function setHtml(el, html) { if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; } }
 function setNoteText(n, text) { n.text = text; n.updated = Date.now(); saveNotes(); }
 function renderNotes() {
   const n = curNote(); if (!n) return;
   NOTES.cur = n.id;
-  $('#ntabs').innerHTML = NOTES.list.map(x => `<button data-note="${x.id}"${x.id === n.id ? ' class="on"' : ''}>${esc(noteTitle(x))}</button>`).join('')
-    + (NOTES.list.length < NOTES_MAX ? '<button data-note="+" title="Nova nota">+</button>' : '');
+  setHtml($('#ntabs'), NOTES.list.map(x => `<button data-note="${x.id}"${x.id === n.id ? ' class="on"' : ''}>${esc(noteTitle(x))}</button>`).join('')
+    + (NOTES.list.length < NOTES_MAX ? '<button data-note="+" title="Nova nota">+</button>' : ''));
   const ta = $('#note'), editing = noteEditing || !n.text.trim();
   ta.hidden = !editing; $('#nview').hidden = editing;
   if (ta.value !== n.text && document.activeElement !== ta) ta.value = n.text;
   if (!editing) {
-    $('#nview').innerHTML = n.text.split('\n').map((l, i) => {
+    setHtml($('#nview'), n.text.split('\n').map((l, i) => {
       const m = l.match(TASK);
       if (m) return `<div class="task${m[2] !== ' ' ? ' done' : ''}" data-line="${i}" style="padding-left:${m[1].length * 6}px"><i data-tick="${i}"></i><span>${esc(m[3]) || '&nbsp;'}</span>${m[2] === ' ' && m[3].trim() && S?.cfg.apps.timer ? `<button class="tfocus" data-focus="${i}" title="Focar nesta tarefa (timer)">▶</button>` : ''}</div>`;
       return `<div data-line="${i}"${/^#+\s/.test(l) ? ' class="h"' : ''}>${esc(l.replace(/^#+\s*/, '')) || '&nbsp;'}</div>`;
-    }).join('');
+    }).join(''));
   }
   const st = LOGIC.taskStats(n.text);
   $('#ninfo').textContent = st.total ? `${st.done} de ${st.total} feitas` : '';
@@ -112,6 +114,13 @@ function startQuickNote() {
   setTab('note');
   setNoteText(n, LOGIC.addTask(n.text.replace(/\n+$/, ''), ''));
   render(); editNote();
+  // if Windows did not hand us the keyboard, don't stay open waiting for an Enter that never comes
+  setTimeout(() => {
+    if (quickNote && (!document.hasFocus() || document.activeElement !== $('#note'))) {
+      endQuickNote(false, false);
+      say('Não consegui o teclado. Abra a nota e clique para escrever.');
+    }
+  }, 600);
 }
 function endQuickNote(keep, giveBack = true) {
   if (!quickNote) return;
