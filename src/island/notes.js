@@ -40,9 +40,12 @@ function editNote(line) {
   ta.focus(); ta.setSelectionRange(at, at);
 }
 $('#note').addEventListener('input', e => { const n = curNote(); if (n) { setNoteText(n, e.target.value); renderNotes(); } });
-$('#note').addEventListener('blur', () => { noteEditing = false; renderNotes(); });
+// leaving a quick note for another window keeps it, and that window keeps the keyboard
+$('#note').addEventListener('blur', () => { if (quickNote) return endQuickNote(true, false); noteEditing = false; renderNotes(); });
 // Enter on a task line starts the next task; Enter on an empty task ends the list
 $('#note').addEventListener('keydown', e => {
+  // quick note: Enter keeps it, Esc throws it away; both give the keyboard back
+  if (quickNote && (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey))) { e.preventDefault(); return endQuickNote(e.key === 'Enter'); }
   if (e.key !== 'Enter' || e.shiftKey) return;
   const ta = e.target, pos = ta.selectionStart, start = ta.value.lastIndexOf('\n', pos - 1) + 1;
   const m = ta.value.slice(start, pos).match(TASK); if (!m) return;
@@ -95,3 +98,28 @@ $('#nDel').addEventListener('click', () => {
   delArmed = Date.now() + 3000; renderNotes();
   setTimeout(renderNotes, 3050);
 });
+
+// ---------- quick note (global shortcut) ----------
+// The shortcut opens the island on a new task at the end of the note you were on; Enter saves it and closes,
+// Esc cancels. Rust lent us the keyboard, so it goes back to your window either way.
+let quickNote = false;
+function startQuickNote() {
+  const n = curNote(); if (!n || !S?.cfg.apps.note) return;
+  if (tucked) setTucked(false);
+  quickNote = true; pinned = true; delArmed = 0;
+  setTab('note');
+  setNoteText(n, LOGIC.addTask(n.text.replace(/\n+$/, ''), ''));
+  render(); editNote();
+}
+function endQuickNote(keep, giveBack = true) {
+  if (!quickNote) return;
+  quickNote = false;
+  const n = curNote();
+  // an empty task (or Esc) leaves no trace
+  const lines = n.text.split('\n'), last = lines[lines.length - 1];
+  if (!keep || /^- \[ \]\s*$/.test(last)) setNoteText(n, lines.slice(0, -1).join('\n'));
+  else toast('Anotado');
+  pinned = false; armed = false; noteEditing = false;
+  render();
+  if (giveBack) invoke('release_keyboard');
+}

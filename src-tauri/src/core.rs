@@ -732,20 +732,45 @@ impl Core {
     // ---------- settings ----------
 
     pub fn apply_shortcut(&self) {
-        let shortcut = self.cfg().shortcut;
+        use tauri_plugin_global_shortcut::Shortcut;
+        let cfg = self.cfg();
         let gs = self.app.global_shortcut();
         let _ = gs.unregister_all();
-        let error = if shortcut.trim().is_empty() {
-            None
-        } else {
-            gs.register(shortcut.as_str())
-                .err()
-                .map(|e| format!("Não consegui usar o atalho {shortcut}: {e}"))
-        };
+        let mut errors = Vec::new();
+        let mut taken = std::collections::HashSet::new();
+        for (_, keys) in cfg.shortcuts() {
+            let keys = keys.trim();
+            if keys.is_empty() {
+                continue;
+            }
+            let Ok(shortcut) = keys.parse::<Shortcut>() else {
+                errors.push(format!("Atalho inválido: {keys}"));
+                continue;
+            };
+            if !taken.insert(shortcut.id()) {
+                errors.push(format!("{keys} está em dois atalhos."));
+                continue;
+            }
+            if let Err(e) = gs.register(shortcut) {
+                errors.push(format!("Não consegui usar o atalho {keys}: {e}"));
+            }
+        }
+        let error = if errors.is_empty() { None } else { Some(errors.join(" ")) };
         if let Some(e) = &error {
             self.notice("keys_taken", "Atalho ocupado", e);
         }
         *self.shortcut_error.lock().unwrap() = error;
+    }
+
+    /// Which action a pressed shortcut is ("toggle", "note", "join", "allow", "deny").
+    pub fn shortcut_action(&self, pressed: &tauri_plugin_global_shortcut::Shortcut) -> Option<&'static str> {
+        let cfg = self.cfg();
+        let action = cfg
+            .shortcuts()
+            .into_iter()
+            .find(|(_, keys)| keys.trim().parse::<tauri_plugin_global_shortcut::Shortcut>().map_or(false, |s| s.id() == pressed.id()))
+            .map(|(action, _)| action);
+        action
     }
 
     pub fn save_config(&self, new: Config) -> Result<(), String> {
@@ -763,7 +788,7 @@ impl Core {
         }
         new.claude = *self.claude_installed.lock().unwrap();
         new.save(&self.data.join("config.json"));
-        let shortcut_changed = new.shortcut != old.shortcut;
+        let shortcut_changed = new.shortcuts() != old.shortcuts();
         if new.usage_from_account && !old.usage_from_account {
             crate::account_usage::NOW.store(true, std::sync::atomic::Ordering::SeqCst);
         }

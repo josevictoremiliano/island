@@ -454,6 +454,12 @@ fn weather_refresh() {
     weather::NOW.store(true, std::sync::atomic::Ordering::SeqCst);
 }
 
+/// The island is done typing (quick note): the keyboard goes back to the window you were in.
+#[tauri::command]
+fn release_keyboard() {
+    focus::restore_foreground();
+}
+
 #[tauri::command]
 fn calendar_open(id: String) -> Result<(), String> {
     calendar::open(&id)
@@ -485,9 +491,25 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
-                    if event.state() == ShortcutState::Pressed {
-                        let _ = app.emit_to("island", "toggle", ());
+                .with_handler(|app, shortcut, event| {
+                    if event.state() != ShortcutState::Pressed {
+                        return;
+                    }
+                    let action = app.try_state::<Arc<Core>>().and_then(|core| core.shortcut_action(shortcut));
+                    match action {
+                        Some("toggle") | None => {
+                            let _ = app.emit_to("island", "toggle", ());
+                        }
+                        Some(action) => {
+                            // the quick note needs the keyboard: take it, and give it back with release_keyboard
+                            if action == "note" {
+                                if let Some(win) = app.get_webview_window("island") {
+                                    focus::remember_foreground();
+                                    let _ = win.set_focus();
+                                }
+                            }
+                            let _ = app.emit_to("island", "key", action);
+                        }
                     }
                 })
                 .build(),
@@ -563,6 +585,7 @@ fn main() {
             get_calendar,
             calendar_refresh,
             calendar_open,
+            release_keyboard,
             get_weather,
             update_get,
             update_check,

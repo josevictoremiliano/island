@@ -44,6 +44,15 @@ const DEFAULT_COLORS = { busy: '#ff9f43', question: '#ff5d8f', done: '#3ddc97', 
 
 let S = null, page = 'home', query = '', recording = false, WEATHER = null;
 
+// the global shortcuts: config field, name, what it does
+const KEYS = [
+  ['shortcut', 'Abrir e fixar a ilha', 'Clique para gravar um novo atalho.'],
+  ['key_note', 'Anotar uma tarefa', 'Abre a nota com uma tarefa nova. Enter salva, Esc cancela.'],
+  ['key_join', 'Entrar na reunião', 'Abre o link da reunião que está começando.'],
+  ['key_allow', 'Permitir o pedido da IA', 'Aperte duas vezes: a primeira mostra o pedido. Nunca é “sempre permitir”.'],
+  ['key_deny', 'Negar o pedido da IA', 'Aperte duas vezes: a primeira mostra o pedido.']
+];
+
 // ---------- shared ----------
 let toastTimer = 0;
 function toast(text, bad) {
@@ -221,8 +230,10 @@ function generalPage() {
     <div class="field"><div class="tx"><b>Esconder em tela cheia</b><span>Some durante jogos, vídeos e apresentações em tela cheia.</span></div>${sw('hide_fullscreen', c.hide_fullscreen)}</div>
   </div>
   <div class="label">Atalhos de teclado</div><div class="card list">
-    <div class="field"><div class="tx"><b>Abrir e fixar a ilha</b><span>${recording ? 'Pressione as teclas… (Esc cancela, Delete desliga)' : 'Clique para gravar um novo atalho.'}</span>${S.shortcut_error ? `<span class="bad">${esc(S.shortcut_error)}</span>` : ''}</div>
-      <button class="input key ${recording ? 'rec' : ''}" id="shortcut">${recording ? '…' : esc(c.shortcut || 'Desligado')}</button></div>
+${KEYS.map(([id, title, hint]) => `
+    <div class="field"><div class="tx"><b>${title}</b><span>${recording === id ? 'Pressione as teclas… (Esc cancela, Delete desliga)' : hint}</span></div>
+      <button class="input key ${recording === id ? 'rec' : ''}" data-key="${id}">${recording === id ? '…' : esc(c[id] || 'Desligado')}</button></div>`).join('')}
+    ${S.shortcut_error ? `<div class="field"><span class="bad">${esc(S.shortcut_error)}</span></div>` : ''}
   </div>
   ${updateBlock()}
   <div class="label">Sobre</div><div class="card list">
@@ -403,7 +414,7 @@ $('#page').addEventListener('click', async e => {
     await save({ calendar_url: $('#calUrl').value.trim() });
     return invoke('calendar_refresh');
   }
-  if (t.id === 'shortcut') { recording = true; render(); $('#shortcut')?.focus(); }
+  if (t.dataset.key) { recording = t.dataset.key; render(); document.querySelector(`[data-key="${recording}"]`)?.focus(); }
 });
 $('#page').addEventListener('change', async e => {
   const t = e.target;
@@ -438,14 +449,15 @@ document.addEventListener('keydown', e => {
   if (!recording) return;
   e.preventDefault();
   if (e.key === 'Escape') { recording = false; return render(); }
-  if (e.key === 'Delete' || e.key === 'Backspace') { recording = false; return save({ shortcut: '' }); }
+  const field = recording;
+  if (e.key === 'Delete' || e.key === 'Backspace') { recording = false; return save({ [field]: '' }); }
   if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return;
   const mods = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Super'].filter(Boolean);
   if (!mods.length) return toast('Use também Ctrl, Alt, Shift ou Win.', true);
   let key = e.code.replace(/^Key/, '').replace(/^Digit/, '');
   if (!/^([A-Z0-9]|F\d{1,2}|Space)$/.test(key)) return toast('Escolha uma letra, número ou tecla F.', true);
   recording = false;
-  save({ shortcut: [...mods, key].join('+') });
+  save({ [field]: [...mods, key].join('+') });
 });
 
 listen('state', e => {

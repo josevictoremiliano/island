@@ -92,6 +92,11 @@ pub struct Config {
     /// "hover" (opens after resting the mouse on it a moment) or "click"
     pub open_mode: String,
     pub shortcut: String,
+    /// more global shortcuts ("" = off): jot a task, join the meeting, allow / deny the AI (pressed twice)
+    pub key_note: String,
+    pub key_join: String,
+    pub key_allow: String,
+    pub key_deny: String,
     pub colors: Colors,
     pub apps: Apps,
     /// up to 4 of your own sites or programs in the island
@@ -150,6 +155,10 @@ impl Default for Config {
             usage_from_account: false,
             open_mode: "hover".into(),
             shortcut: "Ctrl+Alt+I".into(),
+            key_note: "Ctrl+Alt+N".into(),
+            key_join: "Ctrl+Alt+J".into(),
+            key_allow: String::new(),
+            key_deny: String::new(),
             colors: Colors::default(),
             apps: Apps::default(),
             links: Vec::new(),
@@ -176,6 +185,11 @@ impl Default for Config {
 }
 
 impl Config {
+    /// Every global shortcut with what it does.
+    pub fn shortcuts(&self) -> [(&'static str, &str); 5] {
+        [("toggle", &self.shortcut), ("note", &self.key_note), ("join", &self.key_join), ("allow", &self.key_allow), ("deny", &self.key_deny)]
+    }
+
     /// Returns the config and whether it was created now (first run).
     pub fn load(path: &Path) -> (Self, bool) {
         match std::fs::read_to_string(path) {

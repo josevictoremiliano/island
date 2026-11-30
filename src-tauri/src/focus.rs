@@ -14,7 +14,7 @@ use windows::{
     Win32::{
         Foundation::{CloseHandle, HWND},
         System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION},
-        UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, ShowWindow, SW_MINIMIZE},
+        UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, SetForegroundWindow, ShowWindow, SW_MINIMIZE},
     },
 };
 
@@ -95,6 +95,25 @@ pub fn leave() {
     if hwnd != 0 {
         unsafe {
             let _ = ShowWindow(HWND(hwnd as *mut _), SW_MINIMIZE);
+        }
+    }
+}
+
+// ---------- borrowing the keyboard ----------
+// A shortcut that lets you type in the island (quick note) takes the keyboard from the window you were in,
+// and gives it back when you are done.
+static BEFORE: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+pub fn remember_foreground() {
+    let hwnd = unsafe { GetForegroundWindow() };
+    BEFORE.store(hwnd.0 as isize, Ordering::SeqCst);
+}
+
+pub fn restore_foreground() {
+    let hwnd = BEFORE.swap(0, Ordering::SeqCst);
+    if hwnd != 0 {
+        unsafe {
+            let _ = SetForegroundWindow(HWND(hwnd as *mut _));
         }
     }
 }

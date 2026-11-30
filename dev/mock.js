@@ -70,9 +70,9 @@
   const html = await fetch(page).then(r => r.text());
   const doc = new DOMParser().parseFromString(html, 'text/html');
   for (const link of doc.querySelectorAll('link[rel=stylesheet]')) {
-    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = dir + link.getAttribute('href'); document.head.appendChild(l);
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = dir + link.getAttribute('href') + '?v=' + now; document.head.appendChild(l);
   }
-  const scripts = [...doc.querySelectorAll('script[src]')].map(s => dir + s.getAttribute('src'));
+  const scripts = [...doc.querySelectorAll('script[src]')].map(s => dir + s.getAttribute('src') + '?v=' + now); // never a cached copy
   doc.querySelectorAll('script').forEach(s => s.remove());
   document.body.append(...doc.body.childNodes);
 
