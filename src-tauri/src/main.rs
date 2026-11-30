@@ -169,19 +169,28 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 
 type Shared<'a> = State<'a, Arc<Core>>;
 
+/// Commands that change settings, install hooks, run programs or quit answer only the Settings window.
+/// The island shows text from outside (calendar invites, song titles, window titles): if any of it ever
+/// slipped through as code, it still could not reach these.
+fn settings_only(window: &WebviewWindow) -> Result<(), String> {
+    if window.label() == "settings" { Ok(()) } else { Err("Só a janela de Configurações pode fazer isso.".into()) }
+}
+
 #[tauri::command]
 fn get_state(core: Shared) -> Snapshot {
     core.snapshot()
 }
 
 #[tauri::command]
-fn save_config(core: Shared, cfg: Config) -> Result<Snapshot, String> {
+fn save_config(window: WebviewWindow, core: Shared, cfg: Config) -> Result<Snapshot, String> {
+    settings_only(&window)?;
     core.save_config(cfg)?;
     Ok(core.snapshot())
 }
 
 #[tauri::command]
-fn set_claude(core: Shared, on: bool) -> Result<Snapshot, String> {
+fn set_claude(window: WebviewWindow, core: Shared, on: bool) -> Result<Snapshot, String> {
+    settings_only(&window)?;
     core.set_claude(on)?;
     Ok(core.snapshot())
 }
@@ -197,7 +206,10 @@ fn dismiss(core: Shared, session_id: String) {
 }
 
 #[tauri::command]
-fn clear_history(core: Shared) {
+fn clear_history(window: WebviewWindow, core: Shared) {
+    if settings_only(&window).is_err() {
+        return;
+    }
     core.clear_history()
 }
 
@@ -270,7 +282,8 @@ fn get_sys() -> Option<system::Sys> {
 }
 
 #[tauri::command]
-fn set_codex(core: Shared, on: bool) -> Result<Snapshot, String> {
+fn set_codex(window: WebviewWindow, core: Shared, on: bool) -> Result<Snapshot, String> {
+    settings_only(&window)?;
     core.set_codex(on)?;
     Ok(core.snapshot())
 }
@@ -351,7 +364,14 @@ fn net_settings(which: String) {
 
 // ---- your own sites and programs ----
 #[tauri::command]
-fn open_link(target: String) -> Result<(), String> {
+fn open_link(window: WebviewWindow, core: Shared, target: String) -> Result<(), String> {
+    // the island opens only the sites and programs you added in Settings
+    if window.label() != "settings" {
+        let t = links::normalize(&target);
+        if !core.cfg().links.iter().any(|l| links::normalize(&l.target) == t) {
+            return Err("Esse link não está nos seus apps.".into());
+        }
+    }
     links::open(&target)
 }
 
@@ -361,7 +381,8 @@ async fn link_icon(target: String) -> Option<String> {
 }
 
 #[tauri::command]
-async fn pick_program(app: AppHandle) -> Option<String> {
+async fn pick_program(window: WebviewWindow, app: AppHandle) -> Option<String> {
+    settings_only(&window).ok()?;
     use tauri_plugin_dialog::DialogExt;
     tauri::async_runtime::spawn_blocking(move || {
         app.dialog()
@@ -417,7 +438,8 @@ fn update_check(app: AppHandle, core: Shared) {
 }
 
 #[tauri::command]
-async fn update_install(app: AppHandle, core: Shared<'_>) -> Result<(), String> {
+async fn update_install(window: WebviewWindow, app: AppHandle, core: Shared<'_>) -> Result<(), String> {
+    settings_only(&window)?;
     let core = core.inner().clone();
     tauri::async_runtime::spawn_blocking(move || updater::install(&app, &core)).await.map_err(|e| e.to_string())
 }
@@ -443,7 +465,10 @@ fn calendar_refresh() {
 }
 
 #[tauri::command]
-fn quit(app: AppHandle) {
+fn quit(window: WebviewWindow, app: AppHandle) {
+    if settings_only(&window).is_err() {
+        return;
+    }
     app.exit(0)
 }
 

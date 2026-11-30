@@ -81,6 +81,8 @@ function focusSession() {
     || list.find(s => s.state === 'running') || list.find(s => s.state === 'error' && !seen.has(seenKey(s)))
     || list.find(s => s.state === 'done' && !seen.has(seenKey(s))) || null;
 }
+// album art comes from whatever app is playing: only a real image data URL may reach a style attribute
+const cleanMedia = m => m && { ...m, art: /^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+$/i.test(m.art || '') ? m.art : '' };
 const needsYou = () => (S?.sessions || []).some(s => s.permission);
 
 // ---------- compact bar ----------
@@ -906,7 +908,7 @@ document.querySelector('.ctl').addEventListener('click', async e => {
 });
 
 listen('state', e => { S = e.payload; render(); });
-listen('media', e => { M = e.payload; if (S) { renderMusic(); renderBar(); applyLook(); } });
+listen('media', e => { M = cleanMedia(e.payload); if (S) { renderMusic(); renderBar(); applyLook(); } });
 listen('sys', e => { SYS = e.payload; if (S) renderSys(); });
 listen('shelf', e => { SHELF = e.payload || []; if (S) renderShelf(); });
 listen('clips', e => { CLIPS = e.payload || []; if (S) renderClips(); });
@@ -957,7 +959,7 @@ listen('dragging', e => {
 invoke('get_shelf').then(v => { SHELF = v || []; if (S) renderShelf(); });
 invoke('get_clips').then(v => { CLIPS = v || []; if (S) renderClips(); });
 invoke('get_net').then(v => { NET = v; if (S) renderNet(); });
-invoke('get_media').then(m => { M = m; if (S) render(); });
+invoke('get_media').then(m => { M = cleanMedia(m); if (S) render(); });
 invoke('get_sys').then(s => { SYS = s; if (S) renderSys(); });
 // Passing the mouse by does not open the island: it opens after resting on it a moment (or on a click).
 listen('hover', e => {
