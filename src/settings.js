@@ -42,7 +42,7 @@ const PAGES = {
 };
 const DEFAULT_COLORS = { busy: '#ff9f43', question: '#ff5d8f', done: '#3ddc97', error: '#ff4d4f' };
 
-let S = null, page = 'home', query = '', recording = false, WEATHER = null;
+let S = null, page = 'home', query = '', recording = false, WEATHER = null, MONITORS = [];
 
 // the global shortcuts: config field, name, what it does
 const KEYS = [
@@ -197,12 +197,13 @@ function appsPage() {
   </div>`;
   const calCard = `<div class="card app wide"><div class="top"><div class="ic" style="background:#3a1f22;color:#ff8a8a">${ICON.cal}</div>
       <div class="tx"><b>Agenda</b><span>${a.calendar ? 'Na sua ilha' : 'Fora da ilha'}</span></div>${sw('app_calendar', a.calendar)}</div>
-    <p>Seus próximos eventos na ilha e um aviso 5 minutos antes. Sem login: use o endereço secreto iCal da sua agenda.</p>
+    <p>Seus próximos eventos na ilha, com o link da reunião, e um aviso 10 minutos antes. Sem login: use o endereço secreto iCal da sua agenda.</p>
     ${a.calendar ? `<div class="ownform"><input class="input" id="calUrl" style="flex:1" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" value="${esc(S.cfg.calendar_url)}"><button class="btn white" id="saveCal">Salvar</button></div>
     <details class="howto"><summary>Onde acho esse link?</summary>
       <b>Google Agenda</b> (no computador): Configurações → clique na sua agenda (à esquerda) → “Integrar agenda” → copie o <b>Endereço secreto no formato iCal</b>.<br>
       <b>Outlook</b>: Configurações → Calendário → Calendários compartilhados → Publicar um calendário → copie o link <b>ICS</b>.<br>
-      Esse link dá acesso de leitura à sua agenda: não compartilhe com ninguém.</details>` : ''}
+      Esse link dá acesso de leitura à sua agenda: não compartilhe com ninguém.<br>
+      <b>Demora para aparecer?</b> O Google pode levar algumas horas para atualizar esse link depois que você cria ou muda um evento. A ilha confere a cada 10 minutos, e o botão <b>Atualizar</b> na aba Agenda confere na hora.</details>` : ''}
   </div>`;
   // the order of the tabs in the island
   const TAB_NAMES = { ai: ['bot', 'IA', null], music: ['music', 'Música', 'music'], shelf: ['tray', 'Bandeja de arquivos', 'shelf'], clips: ['clip', 'Área de transferência', 'clipboard'], timer: ['timer', 'Timer de foco', 'timer'], cal: ['cal', 'Agenda', 'calendar'], note: ['note', 'Notas', 'note'] };
@@ -319,12 +320,13 @@ function islandPage() {
   const f = S.cfg;
   const mode = f.open_mode === 'click' ? 'click' : 'hover';
   // a row of choices that saves `key` = value
-  const seg = (key, current, options) => `<div class="seg wrap">${options.map(([v, l]) => `<button data-set="${key}" data-v="${v}" class="${String(current) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  const seg = (key, current, options) => `<div class="seg wrap">${options.map(([v, l]) => `<button data-set="${key}" data-v="${esc(v)}" class="${String(current) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   const SLOTS = [['none', 'Nada'], ['date', 'Data'], ['clock', 'Hora'], ['weather', 'Clima'], ['battery', 'Bateria'], ['cpu', 'CPU'], ['ram', 'RAM'], ['net', 'Rede'], ['usage', 'Uso da IA']];
   const transp = Math.min(80, f.transparency || 0);
   const w = WEATHER;
   return `<div class="label">Visual</div><div class="card list">
       <div class="field"><div class="tx"><b>Tamanho</b><span>O tamanho da ilha</span></div>${seg('size', f.size || 'normal', [['compact', 'Compacto'], ['normal', 'Normal'], ['large', 'Grande']])}</div>
+      ${MONITORS.length > 1 ? `<div class="field"><div class="tx"><b>Tela</b><span>Em qual monitor a ilha fica. Se ele for desconectado, ela volta para a tela principal.</span></div>${seg('monitor', MONITORS.some(m => m.name === f.monitor) ? f.monitor : '', [['', 'Principal'], ...MONITORS.filter(m => !m.primary).map(m => [m.name, `Tela ${MONITORS.indexOf(m) + 1} · ${m.width}×${m.height}`])])}</div>` : ''}
       <div class="field"><div class="tx"><b>Estilo</b><span>Colada na borda de cima como o notch de um notebook, ou flutuando logo abaixo como no iPhone</span></div>${seg('style', f.style || 'attached', [['attached', 'Colada'], ['floating', 'Flutuante']])}</div>
       <div class="field"><div class="tx"><b>Material</b><span>Preto, ou vidro colorido: translúcido, com um brilho na cor da sua música ou do que a IA está fazendo</span></div>${seg('material', f.material || 'black', [['black', 'Preto'], ['glass', 'Vidro colorido']])}</div>
       <div class="field"><div class="tx"><b>Transparência</b><span>Quanto dá para ver através da ilha</span></div>
@@ -484,3 +486,7 @@ invoke('update_get').then(u => { UPD = u; });
 listen('weather', e => { WEATHER = e.payload; if (page === 'island' && !['INPUT'].includes(document.activeElement?.tagName)) render(); });
 invoke('get_weather').then(w => { WEATHER = w; });
 invoke('get_state').then(s => { S = s; paintChrome(); heroTick(); render(true); });
+// the screens, for "Tela" (Settings → Ilha); asked again when you come back to the window (one may have been plugged in)
+const loadMonitors = () => invoke('list_monitors').then(m => { MONITORS = m || []; if (S && page === 'island') render(); }).catch(() => {});
+loadMonitors();
+addEventListener('focus', loadMonitors);

@@ -25,7 +25,7 @@ use std::{path::Path, sync::Arc};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, LogicalPosition, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    AppHandle, Emitter, Manager, PhysicalPosition, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
 use tauri_plugin_global_shortcut::ShortcutState;
 
@@ -48,13 +48,46 @@ pub fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
 
 // ---------- windows ----------
 
-fn position_island(win: &WebviewWindow) {
-    if let Ok(Some(m)) = win.primary_monitor() {
-        let scale = m.scale_factor();
-        let (size, pos) = (m.size(), m.position());
-        let x = pos.x as f64 / scale + (size.width as f64 / scale - ISLAND_W) / 2.0;
-        let _ = win.set_position(LogicalPosition::new(x, pos.y as f64 / scale));
+/// The screen chosen in Settings (by name), or the main one.
+fn island_monitor(app: &AppHandle) -> Option<tauri::Monitor> {
+    let name = app.try_state::<Arc<Core>>().map(|c| c.cfg().monitor).unwrap_or_default();
+    if !name.is_empty() {
+        if let Some(m) = app.available_monitors().ok().and_then(|list| list.into_iter().find(|m| m.name().map_or(false, |n| *n == name))) {
+            return Some(m);
+        }
     }
+    app.primary_monitor().ok().flatten()
+}
+
+/// Centered at the top of the island's screen. In that screen's own pixels: a logical position would be
+/// measured with the DPI of the screen the window is on now, and land wrong on a screen with another scale.
+fn position_island(win: &WebviewWindow) {
+    if let Some(m) = island_monitor(win.app_handle()) {
+        let w = (ISLAND_W * m.scale_factor()).round() as i32;
+        let (size, pos) = (m.size(), m.position());
+        let _ = win.set_position(PhysicalPosition::new(pos.x + (size.width as i32 - w) / 2, pos.y));
+    }
+}
+
+#[derive(serde::Serialize)]
+struct MonitorInfo {
+    name: String,
+    primary: bool,
+    width: u32,
+    height: u32,
+}
+
+#[tauri::command]
+fn list_monitors(app: AppHandle) -> Vec<MonitorInfo> {
+    let primary = app.primary_monitor().ok().flatten().and_then(|m| m.name().cloned());
+    app.available_monitors()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|m| {
+            let name = m.name()?.clone();
+            Some(MonitorInfo { primary: primary.as_ref() == Some(&name), width: m.size().width, height: m.size().height, name })
+        })
+        .collect()
 }
 
 fn create_island(app: &AppHandle) -> tauri::Result<()> {
@@ -85,6 +118,7 @@ fn create_island(app: &AppHandle) -> tauri::Result<()> {
         .additional_browser_args(BROWSER_ARGS)
         .build()?;
     let _ = win.set_ignore_cursor_events(true);
+    position_island(&win);
     // files dropped on the island go into the file tray
     let handle = app.clone();
     win.on_window_event(move |event| {
@@ -182,9 +216,15 @@ fn get_state(core: Shared) -> Snapshot {
 }
 
 #[tauri::command]
-fn save_config(window: WebviewWindow, core: Shared, cfg: Config) -> Result<Snapshot, String> {
+fn save_config(window: WebviewWindow, app: AppHandle, core: Shared, cfg: Config) -> Result<Snapshot, String> {
     settings_only(&window)?;
+    let monitor_before = core.cfg().monitor;
     core.save_config(cfg)?;
+    if core.cfg().monitor != monitor_before {
+        if let Some(win) = app.get_webview_window("island") {
+            position_island(&win);
+        }
+    }
     Ok(core.snapshot())
 }
 
@@ -586,6 +626,7 @@ fn main() {
             calendar_refresh,
             calendar_open,
             release_keyboard,
+            list_monitors,
             get_weather,
             update_get,
             update_check,

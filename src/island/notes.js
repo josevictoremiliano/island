@@ -23,7 +23,7 @@ function renderNotes() {
   if (!editing) {
     $('#nview').innerHTML = n.text.split('\n').map((l, i) => {
       const m = l.match(TASK);
-      if (m) return `<div class="task${m[2] !== ' ' ? ' done' : ''}" data-line="${i}" style="padding-left:${m[1].length * 6}px"><i data-tick="${i}"></i><span>${esc(m[3]) || '&nbsp;'}</span></div>`;
+      if (m) return `<div class="task${m[2] !== ' ' ? ' done' : ''}" data-line="${i}" style="padding-left:${m[1].length * 6}px"><i data-tick="${i}"></i><span>${esc(m[3]) || '&nbsp;'}</span>${m[2] === ' ' && m[3].trim() && S?.cfg.apps.timer ? `<button class="tfocus" data-focus="${i}" title="Focar nesta tarefa (timer)">▶</button>` : ''}</div>`;
       return `<div data-line="${i}"${/^#+\s/.test(l) ? ' class="h"' : ''}>${esc(l.replace(/^#+\s*/, '')) || '&nbsp;'}</div>`;
     }).join('');
   }
@@ -60,6 +60,8 @@ $('#nview').addEventListener('click', e => {
     setNoteText(n, LOGIC.toggleTask(n.text, Number(tick.dataset.tick))); renderNotes();
     return;
   }
+  const f = e.target.closest('[data-focus]');
+  if (f) return focusOn(n.id, LOGIC.taskText(n.text, Number(f.dataset.focus)));
   const row = e.target.closest('[data-line]');
   editNote(row ? Number(row.dataset.line) : null);
 });

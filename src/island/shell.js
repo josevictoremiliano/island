@@ -136,6 +136,7 @@ function render() {
   renderLinks();
   renderLyrics();
   renderCal();
+  renderNotes();
   renderGuard();
   island.classList.toggle('dropping', dragging);
   layout();

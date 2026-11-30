@@ -11,7 +11,9 @@ const NOTICE = {
   calendar:      { c: '#3b82f6', ic: 'cal', stay: 10, tab: 'cal', sound: 'question' },
   battery:       { c: '#ff4d4f', ic: 'battery', stay: 8, sound: 'question' },
   keys_taken:    { c: '#8d8d96', ic: 'key', stay: 8 },
-  update:        { c: '#3ddc97', ic: 'download', stay: 8 }
+  update:        { c: '#3ddc97', ic: 'download', stay: 8 },
+  tip:           { c: '#7fb2ff', ic: 'ask', stay: 16 },
+  key_info:      { c: '#8d8d96', ic: 'key', stay: 4 }
 };
 const NIC = {
   check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',

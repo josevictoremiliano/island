@@ -47,7 +47,10 @@ function renderCal() {
     }
     html += `<div class="ev${live ? ' now' : ''}${open ? ' open' : ''}" data-ev="${esc(e.id)}"><i></i><div class="tx"><b>${esc(e.title)}</b>${e.location ? `<span>${esc(e.location)}</span>` : ''}${more}</div><div class="when">${when}${open ? '' : quick}</div></div>`;
   }
-  box.innerHTML = `<div class="cal">${html}</div>`;
+  // how fresh it is, and a way to ask now (Google itself can take hours to update the iCal link)
+  const age = Date.now() - (CAL.updated_at || 0);
+  const foot = `<div class="calfoot"><span>${age < 60000 ? 'Atualizada agora' : `Atualizada há ${fmtAge(age)}`}</span><button data-calrefresh>Atualizar</button></div>`;
+  box.innerHTML = `<div class="cal">${html}</div>${foot}`;
 }
 
 async function joinMeeting(id) {

@@ -73,8 +73,9 @@ fn windows_says_busy() -> Option<i32> {
     unsafe { SHQueryUserNotificationState().ok().map(|s| s.0) }
 }
 
-/// A borderless window (not just maximized) covering the whole primary screen, e.g. a video in fullscreen.
-fn borderless_fullscreen() -> bool {
+/// A borderless window (not just maximized) covering the whole screen the island is on, e.g. a video in fullscreen.
+/// Without the island's window, the primary screen.
+fn borderless_fullscreen(island: Option<windows::Win32::Foundation::HWND>) -> bool {
     unsafe {
         let fg = GetForegroundWindow();
         if fg.is_invalid() || IsZoomed(fg).as_bool() {
@@ -96,14 +97,17 @@ fn borderless_fullscreen() -> bool {
             return false;
         }
         let m = info.rcMonitor;
-        let primary = m.left == 0 && m.top == 0; // the island lives on the primary screen
-        primary && r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom
+        let ours = match island {
+            Some(h) => MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST) == monitor,
+            None => m.left == 0 && m.top == 0,
+        };
+        ours && r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom
     }
 }
 
-fn fullscreen_in_front() -> bool {
+fn fullscreen_in_front(island: Option<windows::Win32::Foundation::HWND>) -> bool {
     // 2 = busy (fullscreen app), 3 = Direct3D fullscreen game, 4 = presentation mode
-    matches!(windows_says_busy(), Some(2..=4)) || borderless_fullscreen()
+    matches!(windows_says_busy(), Some(2..=4)) || borderless_fullscreen(island)
 }
 /// For `ilha --probe`.
 pub fn probe() -> String {
@@ -111,7 +115,7 @@ pub fn probe() -> String {
     sample(&mut prev);
     std::thread::sleep(Duration::from_millis(700));
     let sys = sample(&mut prev);
-    format!("{}\nestado do Windows: {:?} · janela sem borda em tela cheia: {} · esconder: {}", serde_json::to_string(&sys).unwrap_or_default(), windows_says_busy(), borderless_fullscreen(), fullscreen_in_front())
+    format!("{}\nestado do Windows: {:?} · janela sem borda em tela cheia: {} · esconder: {}", serde_json::to_string(&sys).unwrap_or_default(), windows_says_busy(), borderless_fullscreen(None), fullscreen_in_front(None))
 }
 
 pub fn spawn(app: AppHandle, core: Arc<Core>) {
@@ -123,7 +127,8 @@ pub fn spawn(app: AppHandle, core: Arc<Core>) {
         loop {
             // fullscreen check every second
             if let Some(win) = app.get_webview_window("island") {
-                let full = core.cfg().hide_fullscreen && fullscreen_in_front();
+                let hwnd = win.hwnd().ok().map(|h| windows::Win32::Foundation::HWND(h.0 as _));
+                let full = core.cfg().hide_fullscreen && fullscreen_in_front(hwnd);
                 if full && !hidden_by_us && win.is_visible().unwrap_or(false) {
                     let _ = win.hide();
                     hidden_by_us = true;

@@ -161,6 +161,7 @@ $('#bar').addEventListener('click', async e => {
 });
 // calendar: a row opens its details; its buttons join the meeting, copy the link or take it off the bar
 $('#calList').addEventListener('click', async e => {
+  if (e.target.closest('[data-calrefresh]')) { invoke('calendar_refresh'); toast('Atualizando a agenda…'); return; }
   const go = e.target.closest('[data-evgo]'), copy = e.target.closest('[data-evcopy]'), hide = e.target.closest('[data-evhide]');
   if (go) return joinMeeting(go.dataset.evgo);
   if (copy) {
@@ -186,10 +187,7 @@ listen('test', () => { testUntil = Date.now() + 4000; render(); setTimeout(rende
 
 setInterval(() => {
   if (!S) return;
-  if (timer.running && timer.left() === 0) {
-    timer.running = false; timer.rest = timer.total; chime('done');
-    invoke('notice', { id: 'focus_done', title: 'Foco concluído!', body: `${fmtDur(timer.total)} de foco. Faça uma pausa.` });
-  }
+  if (timer.running && timer.left() === 0) timerFinished();
   renderBar(); renderHeader(); renderTimer(); renderProgress(); renderLyrics(); renderGuard();
   if (shouldExpand() !== island.classList.contains('expanded')) layout();
   document.querySelectorAll('.sess .time').forEach(t => {
@@ -198,4 +196,12 @@ setInterval(() => {
   });
 }, 1000);
 
-invoke('get_state').then(s => { S = s; render(); renderTimer(); });
+invoke('get_state').then(s => { S = s; render(); renderTimer(); firstTip(); });
+// once, the gestures nobody finds alone
+function firstTip() {
+  if (localStorage.getItem('ilha.tip')) return;
+  localStorage.setItem('ilha.tip', '1');
+  const k = S.cfg;
+  const keys = [k.shortcut && `${k.shortcut} fixa a ilha aberta`, k.key_note && `${k.key_note} anota uma tarefa`].filter(Boolean).join(' · ');
+  setTimeout(() => showNotice({ id: 'tip', title: 'Dica da ilha', body: `Pare o mouse sobre ela para abrir. O botão direito recolhe numa linha fina (e traz de volta).${keys ? ' ' + keys + '.' : ''}` }), 2500);
+}

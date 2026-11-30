@@ -134,6 +134,8 @@ pub struct Config {
     /// download and install new versions by itself (when no AI is busy)
     pub auto_update: bool,
     pub weather_city: String,
+    /// the screen the island sits on, by name ("" = the main one; it falls back there when that screen is gone)
+    pub monitor: String,
 }
 
 impl Default for Config {
@@ -183,6 +185,7 @@ impl Default for Config {
             sound_pack: "classic".into(),
             auto_update: true,
             weather_city: String::new(),
+            monitor: String::new(),
         }
     }
 }

@@ -407,3 +407,13 @@ html[data-material] #island.tucked { background: transparent; box-shadow: none; 
 .lim .top b { color: #e6e6ea; font-weight: 600; }
 .bar { height: 5px; border-radius: 5px; background: #1f1f25; overflow: hidden; }
 .bar i { display: block; height: 100%; border-radius: 5px; background: var(--c); transition: width .6s; }
+.calfoot { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; font-size: 11.5px; color: #77777f; }
+.calfoot button { padding: 3px 10px; border-radius: 8px; background: #1c1c21; color: #c4c4cb; font-size: 11.5px; font-weight: 600; }
+.calfoot button:hover { background: #26262c; color: #fff; }
+/* focus on a task: ▶ on the task, its name over the timer */
+#nview .task .tfocus { margin-left: auto; flex: none; opacity: 0; padding: 0 7px; border-radius: 6px; font-size: 10px; color: #c49bff; background: #1c1824; }
+#nview .task:hover .tfocus { opacity: 1; }
+#tTask { text-align: center; font-size: 12.5px; color: #b5b5bd; margin-bottom: 4px; }
+#tTask b { color: #fff; }
+#tTask button { margin-left: 6px; padding: 2px 9px; border-radius: 7px; background: #24242a; font-size: 11.5px; font-weight: 600; }
+#tTask button[data-taskdone] { background: var(--done); color: #000; }
