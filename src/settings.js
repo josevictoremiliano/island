@@ -204,12 +204,21 @@ function appsPage() {
       <b>Outlook</b>: Configurações → Calendário → Calendários compartilhados → Publicar um calendário → copie o link <b>ICS</b>.<br>
       Esse link dá acesso de leitura à sua agenda: não compartilhe com ninguém.</details>` : ''}
   </div>`;
-  return `${linksCard}<div class="grid">
+  // the order of the tabs in the island
+  const TAB_NAMES = { ai: ['bot', 'IA', null], music: ['music', 'Música', 'music'], shelf: ['tray', 'Bandeja de arquivos', 'shelf'], clips: ['clip', 'Área de transferência', 'clipboard'], timer: ['timer', 'Timer de foco', 'timer'], cal: ['cal', 'Agenda', 'calendar'], note: ['note', 'Notas', 'note'] };
+  const order = LOGIC.tabOrder(S.cfg.tab_order);
+  const tabsCard = `<div class="card owncard"><div class="top"><div class="ic" style="background:#232838;color:#9fb4ff">${ICON.grid}</div>
+      <div class="tx"><b>Ordem das abas</b><span>Como as abas aparecem no alto da ilha aberta. Para tirar uma, desligue o app abaixo.</span></div></div>
+    <div class="ownlist">${order.map((t, i) => { const [ic, name, app] = TAB_NAMES[t]; const off = app && !a[app];
+      return `<div class="own tabrow${off ? ' off' : ''}"><span class="tic">${ICON[ic] || ''}</span><b>${name}</b><span>${off ? 'fora da ilha' : ''}</span>
+        <button class="btn" data-tabmove="${t}" data-dir="-1" ${i === 0 ? 'disabled' : ''} title="Mais para a esquerda">↑</button><button class="btn" data-tabmove="${t}" data-dir="1" ${i === order.length - 1 ? 'disabled' : ''} title="Mais para a direita">↓</button></div>`; }).join('')}</div>
+  </div>`;
+  return `${linksCard}${tabsCard}<div class="grid">
     ${app('ai', 'bot', '#26301f', '#b5e08a', 'Assistente de IA', 'Mostra se o Claude Code está trabalhando, tem uma pergunta ou terminou. Permitir e negar direto na ilha.', true, true)}
     ${app('clock', 'clock', '#24213a', '#a99bff', 'Relógio', 'Data e hora na ilha quando nada está acontecendo.', a.clock)}
     ${app('usage', 'gauge', '#2f2416', '#ffb066', 'Uso das IAs', 'Anel com quanto do limite de 5 horas e da semana você já usou, do Claude e do Codex.', a.usage)}
     ${app('timer', 'timer', '#3a2616', '#ffb066', 'Timer de foco', 'Um timer para trabalho focado, dentro da ilha.', a.timer)}
-    ${app('note', 'note', '#33301a', '#f0d66e', 'Nota rápida', 'Uma nota sempre à mão, salva automaticamente.', a.note)}
+    ${app('note', 'note', '#33301a', '#f0d66e', 'Nota rápida', 'Várias notas com tarefas de marcar, salvas automaticamente.', a.note)}
     ${app('music', 'music', '#16301f', '#6ee7a0', 'Música', 'O que está tocando, com capa e controles. Spotify, navegador e qualquer player do Windows.', a.music)}
     ${app('system', 'cpu', '#1f2538', '#9fb4ff', 'Sistema', 'CPU, memória e bateria num relance, no rodapé da ilha.', a.system)}
     ${app('clipboard', 'clip', '#16302e', '#6ee0d6', 'Área de transferência', 'Suas últimas cópias de texto. Clique em uma para copiar de novo. Fica só na memória e ignora senhas.', a.clipboard)}
@@ -409,6 +418,7 @@ $('#page').addEventListener('click', async e => {
     const name = path.split('\\').pop().replace(/\.(exe|lnk|bat|cmd|url)$/i, '');
     return save({ links: [...(S.cfg.links || []), { name, target: path }] });
   }
+  if (t.dataset.tabmove) return save({ tab_order: LOGIC.moveTab(S.cfg.tab_order, t.dataset.tabmove, Number(t.dataset.dir)) });
   if (t.dataset.rmlink) return save({ links: S.cfg.links.filter((_, i) => i !== Number(t.dataset.rmlink)) });
   if (t.id === 'saveCal') {
     await save({ calendar_url: $('#calUrl').value.trim() });

@@ -167,3 +167,10 @@ input[type=color]::-webkit-color-swatch { border: 0; border-radius: 6px; }
 #toast { position: fixed; bottom: 22px; left: 50%; translate: -50% 20px; background: #f4f4f6; color: #000; font-weight: 600; padding: 9px 18px; border-radius: 12px; opacity: 0; pointer-events: none; transition: .25s; }
 #toast.on { opacity: 1; translate: -50% 0; }
 #toast.bad { background: var(--error); color: #fff; }
+/* tab order */
+.own.tabrow { padding: 5px 6px 5px 10px; gap: 10px; }
+.own.tabrow .tic { flex: none; width: 18px; height: 18px; color: #c4c4cb; }
+.own.tabrow .tic svg { width: 18px; height: 18px; }
+.own.tabrow .btn { padding: 3px 10px; }
+.own.tabrow .btn:disabled { opacity: .3; cursor: default; }
+.own.tabrow.off b, .own.tabrow.off .tic { opacity: .45; }

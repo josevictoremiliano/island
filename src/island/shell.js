@@ -24,6 +24,16 @@ function renderHeader() {
   if (allowed[tab] && !S?.cfg.apps[allowed[tab]]) setTab('ai');
   $('#pin').classList.toggle('on', pinned);
   $('#netBtn').classList.toggle('on', tab === 'net');
+  orderTabs();
+}
+// your tab order (Settings → Apps); moving buttons only when it changed
+let tabsOrdered = '';
+function orderTabs() {
+  const order = LOGIC.tabOrder(S?.cfg.tab_order), key = order.join();
+  if (key === tabsOrdered) return;
+  tabsOrdered = key;
+  const nav = $('#tabs');
+  for (const t of order) { const b = nav.querySelector(`[data-tab="${t}"]`); if (b) nav.appendChild(b); }
 }
 
 function applyColors() {
@@ -96,8 +106,16 @@ function renderLine() {
 }
 function layout() {
   const open = shouldExpand();
-  // opening with no AI work but music playing: show the player
-  if (open && !wasOpen && tab === 'ai' && !(S?.sessions || []).length && S?.cfg.apps.music && M) setTab('music');
+  // opening by itself (hover, shortcut), not on a tab something just chose: show what is going on
+  if (open && !wasOpen && Date.now() - tabSetAt > 400) {
+    const main = BAR.main;
+    if (main?.tab && main.kind !== 'music') {
+      setTab(main.tab);
+      if (main.kind === 'event') { openEv = main.ev.id; renderCal(); }
+    }
+    // music only takes over an empty AI tab (it plays for hours; your tab stays yours)
+    else if (tab === 'ai' && !(S?.sessions || []).length && S?.cfg.apps.music && M) setTab('music');
+  }
   wasOpen = open;
   island.classList.toggle('expanded', open);
   island.classList.toggle('collapsed', !open);
@@ -124,8 +142,9 @@ function render() {
   renderLine();
 }
 
+let tabSetAt = 0;
 function setTab(name) {
-  tab = name;
+  tab = name; tabSetAt = Date.now();
   // the AI's usage belongs to the AI tab
   $('#usage').hidden = name !== 'ai';
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));

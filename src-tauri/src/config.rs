@@ -99,6 +99,8 @@ pub struct Config {
     pub key_deny: String,
     pub colors: Colors,
     pub apps: Apps,
+    /// the island's tabs in your order (missing ones go at the end)
+    pub tab_order: Vec<String>,
     /// up to 4 of your own sites or programs in the island
     pub links: Vec<Link>,
     pub focus: Focus,
@@ -161,6 +163,7 @@ impl Default for Config {
             key_deny: String::new(),
             colors: Colors::default(),
             apps: Apps::default(),
+            tab_order: Vec::new(),
             links: Vec::new(),
             focus: Focus::default(),
             calendar_url: String::new(),

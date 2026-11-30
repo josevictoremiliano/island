@@ -17,7 +17,7 @@
   // ---------- data ----------
   const cfg = {
     name: 'Você', claude: true, notify: true, notify_question: true, sound: false, auto_expand: false, hour12: false,
-    autostart: false, hide_fullscreen: true, usage_from_account: false, open_mode: 'hover', shortcut: 'Ctrl+Alt+I',
+    autostart: false, hide_fullscreen: true, usage_from_account: false, open_mode: 'hover', shortcut: 'Ctrl+Alt+I', key_note: 'Ctrl+Alt+N', key_join: 'Ctrl+Alt+J', key_allow: '', key_deny: '', tab_order: [],
     colors: { busy: '#ff9f43', question: '#ff5d8f', done: '#3ddc97', error: '#ff4d4f' },
     apps: { clock: true, usage: true, timer: true, note: true, music: true, system: true, clipboard: true, shelf: true, net: true, links: true, focus: false, lyrics: true, calendar: true },
     links: [], focus: { only_timer: true, words: [] }, calendar_url: 'https://example.com/agenda.ics', notices: {}, limit_warn: 80,
@@ -57,6 +57,7 @@
     get_state: () => SNAP, get_media: () => MEDIA, get_calendar: () => CAL, get_sys: () => ({ cpu: 7, ram: 45, battery: 82, charging: true }),
     get_net: () => ({ online: true, wired: false, wifi: true, network: 'Casa', bluetooth: true, devices: [] }),
     get_weather: () => ({ city: 'São Paulo', temp: 24.6, code: 2, day: true, max: 28, min: 19 }),
+    save_config: a => { SNAP.cfg = a.cfg; window.__emit('state', SNAP); return SNAP; },
     get_notes: () => NOTES, get_note: () => '', set_notes: a => { NOTES = a.json; }, get_shelf: () => [], get_clips: () => [], get_lyrics: () => null
   };
   window.__TAURI__ = {
