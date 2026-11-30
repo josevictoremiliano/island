@@ -45,6 +45,27 @@ HTML, CSS e JavaScript puros, sem bundler. A API do Tauri vem de `window.__TAURI
 
 O evento `state` carrega o `Snapshot` inteiro (sessões, uso, histórico, config). Os outros carregam só o próprio assunto.
 
+### Arquivos da ilha (`src/island/`)
+
+Scripts comuns (não módulos), carregados em ordem pelo `island.html`. Eles dividem os mesmos nomes de topo, então `core.js` vem primeiro e `boot.js` (ouvintes, carga inicial e cliques gerais) por último.
+
+| Arquivo | Parte |
+|---|---|
+| `core.js` | Estado, utilitários, `focusSession`, toast, som |
+| `bar.js` | A barra compacta |
+| `ai.js` | Aba IA e uso dos planos |
+| `music.js` | Música e letra |
+| `tray.js` | Bandeja de arquivos, área de transferência, rede, seus apps |
+| `calendar.js` | Agenda |
+| `shell.js` | Guarda do foco, cabeçalho, aparência, abrir/fechar, abas, área clicável |
+| `notices.js` | Cartões de aviso e download da atualização |
+| `timer.js` / `notes.js` | Timer de foco e notas |
+| `boot.js` | Início: ouvintes do Rust e cliques |
+
+## Ver a ilha no navegador
+
+`dev/mock.html` carrega o `src/island.html` de verdade com um Tauri de mentira e a mesma CSP do app. Sirva a raiz do repositório (qualquer servidor estático) e abra `/dev/mock.html?s=calm|ai|meeting|music|busy|notes`.
+
 ## Avisos
 
 Tudo que avisa passa por `Core::notice(id, título, texto)`. A escolha por tipo (cartão, Windows ou desligado) fica em `config.notices`. Com a ilha escondida (tela cheia), um cartão vira notificação do Windows. A lista de tipos está em `settings.js` (`NOTICES`) e as cores/ícones em `island.js` (`NOTICE`).
