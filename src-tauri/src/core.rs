@@ -236,12 +236,18 @@ impl Core {
         }
     }
 
+    /// A connection turned off: an agent already running keeps its old hooks, so the island ignores it instead.
+    fn enabled(&self, agent: &str) -> bool {
+        *(if agent == "codex" { &self.codex_installed } else { &self.claude_installed }).lock().unwrap()
+    }
+
     pub fn snapshot(&self) -> Snapshot {
         let history = self.history.lock().unwrap();
+        let (claude_on, codex_on) = (self.enabled("claude"), self.enabled("codex"));
         Snapshot {
-            sessions: self.sessions.lock().unwrap().clone(),
-            usage: self.usage.lock().unwrap().clone(),
-            codex_usage: self.codex_usage.lock().unwrap().clone(),
+            sessions: self.sessions.lock().unwrap().iter().filter(|s| self.enabled(&s.agent)).cloned().collect(),
+            usage: if claude_on { self.usage.lock().unwrap().clone() } else { Usage::default() },
+            codex_usage: if codex_on { self.codex_usage.lock().unwrap().clone() } else { Usage::default() },
             stats: Self::stats(&history),
             history: history.iter().rev().take(150).cloned().collect(),
             cfg: self.cfg(),
@@ -308,7 +314,7 @@ impl Core {
         let name = ev["hook_event_name"].as_str().unwrap_or("");
         // Codex subagents report with the parent's session_id: their activity stays in the parent's session.
         let sid = ev["session_id"].as_str().unwrap_or("").to_string();
-        if sid.is_empty() {
+        if sid.is_empty() || !self.enabled(agent) {
             return None;
         }
         *(if agent == "codex" { &self.codex_seen } else { &self.claude_seen }).lock().unwrap() = true;
@@ -583,6 +589,9 @@ impl Core {
     /// "Limit almost full": once per window, when the 5-hour use crosses the level you chose.
     fn check_limit(&self, who: &str, five: &Option<Limit>) {
         let Some(l) = five else { return };
+        if !self.enabled(if who == "Codex" { "codex" } else { "claude" }) {
+            return;
+        }
         let level = self.cfg().limit_warn as i64;
         if level <= 0 || l.used < level {
             return;
@@ -838,6 +847,9 @@ impl Core {
         }
         let installed = crate::claude::is_installed();
         *self.claude_installed.lock().unwrap() = installed;
+        if !installed {
+            self.forget("claude");
+        }
         {
             let mut cfg = self.cfg.lock().unwrap();
             cfg.claude = installed;
@@ -853,9 +865,26 @@ impl Core {
         } else {
             crate::codex::uninstall()?;
         }
-        *self.codex_installed.lock().unwrap() = crate::codex::is_installed();
+        let installed = crate::codex::is_installed();
+        *self.codex_installed.lock().unwrap() = installed;
+        if !installed {
+            self.forget("codex");
+        }
         self.emit();
         Ok(())
+    }
+
+    /// Drops a disconnected agent's sessions; its open permission requests fall back to the agent's own prompt.
+    fn forget(&self, agent: &str) {
+        let mut sessions = self.sessions.lock().unwrap();
+        let mut waiting = self.waiting.lock().unwrap();
+        sessions.retain(|s| {
+            let keep = s.agent != agent;
+            if !keep {
+                waiting.remove(&s.id);
+            }
+            keep
+        });
     }
 
     pub fn clear_history(&self) {

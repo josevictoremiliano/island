@@ -2,6 +2,11 @@
 
 Todas as mudanças da Ilha. O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.2.2] - 2026-12-03
+
+### Corrigido
+- Desligar o Claude Code ou o Codex em Configurações → Conexões agora tira as sessões dele da ilha na hora, aberta ou fechada. Um chat que já estava aberto continua mandando eventos, e a ilha passa a ignorá-los, junto com o uso e os avisos de limite desse agente.
+
 ## [0.2.1] - 2026-12-03
 
 ### Mudado
