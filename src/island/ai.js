@@ -23,9 +23,9 @@ function renderSessions() {
         </div></div>`;
       if (errors[s.id]) body += `<div class="err">${esc(errors[s.id])}</div>`;
     } else if (s.question && s.state === 'question') {
-      body += `<div class="msg">${esc(s.question)}</div>`;
+      body += `<div class="msg"></div>`;
     } else if (finished && s.last_message) {
-      body += `<div class="msg">${esc(s.last_message)}</div>`;
+      body += `<div class="msg"></div>`;
     }
     if (!finished && s.steps.length) {
       body += `<ul class="steps">${s.steps.slice(-4).map(st => `<li class="${esc(st.state)}"><i></i><span>${esc(st.label)} ${esc(st.target)}</span></li>`).join('')}</ul>`;
@@ -38,12 +38,21 @@ function renderSessions() {
         ${finished ? `<button class="x" data-dismiss="${esc(s.id)}" title="Dispensar">${ICON.x}</button>` : ''}
       </div>${body}</div>`;
   }).join('');
+  $('#tab-ai').querySelectorAll('.sess').forEach((card, i) => {
+    const session = list[i], message = card.querySelector('.msg');
+    if (message) IlhaMarkdown.renderInto(message, session.ended_at && session.last_message
+      ? session.last_message : session.question || session.last_message);
+    if (session.permission?.kind === 'plan') {
+      const plan = card.querySelector('.what');
+      if (plan) IlhaMarkdown.renderInto(plan, session.permission.what);
+    }
+  });
 }
 
 const hasUsage = u => !!(u && (u.five_hour || u.seven_day));
-// Codex's numbers come from its last session file: once its 5-hour window has reset, Codex is not in use,
-// so its numbers are only an old leftover and stay out of sight
-const codexActive = () => { const l = limit(S?.codex_usage?.five_hour); return !!l && !l.fresh; };
+// Usage visibility follows desktop windows, independently from retained sessions or plan resets.
+const agentOpen = agent => !!(S?.[agent]?.installed && S?.agent_presence?.[agent]);
+const codexActive = () => agentOpen('codex') && hasUsage(S?.codex_usage);
 function renderUsage() {
   const box = $('#usage');
   if (!S?.cfg.apps.usage) { box.innerHTML = ''; return; }
@@ -52,24 +61,28 @@ function renderUsage() {
     const l = limit(raw); if (!l) return '';
     return `<div class="lim" style="--c:${limitColor(l.used)}"><div class="top"><span>${label} <b>${l.used}%</b></span><span>${l.fresh ? 'já reiniciou' : esc(resetText(l.resets_at))}</span></div><div class="bar"><i style="width:${Math.min(100, l.used)}%"></i></div></div>`;
   };
-  const cxOn = codexActive();
-  const both = hasUsage(u) && cxOn;
   let html = '';
-  // Claude
-  if (hasUsage(u)) {
-    const age = Date.now() - (u.updated_at || 0);
-    const note = fromAccount && S.usage_error ? esc(S.usage_error)
-      : age > 10 * 60 * 1000 ? `Atualizado há ${fmtAge(age)}${fromAccount ? '' : ' · chega quando você usa o Claude Code no terminal'}` : '';
-    html += `${both ? '<div class="who">Claude</div>' : ''}<div class="lims">${lim(both ? '5h' : 'Claude 5h', u.five_hour)}${lim('Semana', u.seven_day)}</div>${note ? `<div class="hint">${note}</div>` : ''}`;
-  } else if (fromAccount && S.usage_error) {
-    html += `<div class="hint">Claude: ${esc(S.usage_error)}</div>`;
+  // Keep the same ordering whether one or both applications are open.
+  if (agentOpen('codex')) {
+    const content = hasUsage(cx)
+      ? `<div class="lims">${lim('Codex 5h', cx.five_hour)}${lim('Semana', cx.seven_day)}</div>`
+      : '<div class="hint">Codex: aguardando os limites de uso da sessão.</div>';
+    html += `<section class="usage-agent" aria-label="Uso do Codex">${content}</section>`;
   }
-  // Codex (read from its own session files)
-  if (cxOn) {
-    html += `${both ? '<div class="who">Codex</div>' : ''}<div class="lims">${lim(both ? '5h' : 'Codex 5h', cx.five_hour)}${lim('Semana', cx.seven_day)}</div>`;
-  }
-  if (!html && S.claude.installed) {
-    html = `<div class="hint">O uso do Claude aparece depois de usar o Claude Code no terminal (a aba Code do app não envia esses números).</div>`;
+  if (agentOpen('claude')) {
+    let content = '';
+    if (hasUsage(u)) {
+      const age = Date.now() - (u.updated_at || 0);
+      const note = fromAccount && S.usage_error ? esc(S.usage_error)
+        : age > 10 * 60 * 1000 ? `Atualizado há ${fmtAge(age)}${fromAccount ? '' : ' · para atualizar pelo app, ative a leitura pela conta em Conexões'}` : '';
+      content = `<div class="lims">${lim('Claude 5h', u.five_hour)}${lim('Semana', u.seven_day)}</div>${note ? `<div class="hint">${note}</div>` : ''}`;
+    } else {
+      const note = fromAccount
+        ? S.usage_error || 'Aguardando os limites de uso da conta.'
+        : 'Para mostrar o uso do app, ative Configurações → Conexões → Ler o uso pela sua conta Claude, ou use o Claude Code no terminal.';
+      content = `<div class="hint">Claude: ${esc(note)}</div>`;
+    }
+    html += `<section class="usage-agent" aria-label="Uso do Claude">${content}</section>`;
   }
   box.innerHTML = html;
 }

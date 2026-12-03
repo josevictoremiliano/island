@@ -33,6 +33,7 @@ A janela da ilha é bem maior que a pílula visível. Para os cliques passarem p
 | `weather.rs` | Clima pelo Open-Meteo |
 | `account_usage.rs` | Opcional: uso do plano Claude pelo login do Claude Code (só se você ligar) |
 | `codex_usage.rs` | Uso do plano do Codex lido dos arquivos de sessão dele |
+| `agent_presence.rs` | Detecta janelas abertas do Codex e do Claude a cada 2 segundos, incluindo minimizadas; processos em segundo plano sem janela não mantêm o uso visível |
 | `updater.rs` | Atualização automática pelo GitHub Releases |
 
 Cada módulo que observa algo roda numa **thread própria** (ou tarefa assíncrona) e manda o resultado para a interface com `app.emit("nome", dados)`. Os módulos guardam o último valor numa `static Mutex`, para a interface pedir com `get_*` ao abrir.
@@ -54,6 +55,7 @@ Scripts comuns (não módulos), carregados em ordem pelo `island.html`. Eles div
 |---|---|
 | `logic.js` | Regras sem tela (barra, agenda, notas, abas), testadas com `npm test` |
 | `core.js` | Estado, utilitários, `focusSession`, toast, som |
+| `../markdown.js` / `../markdown.css` | Respostas formatadas com Marked e sanitização nativa, ou DOMPurify em WebView2 antigo; bibliotecas locais em `src/vendor`, atualizadas por `npm install` |
 | `bar.js` | A barra compacta |
 | `ai.js` | Aba IA e uso dos planos |
 | `music.js` | Música e letra |

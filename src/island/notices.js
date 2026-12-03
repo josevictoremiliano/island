@@ -56,8 +56,9 @@ function showNotice(n) {
   const el = document.createElement('div');
   el.className = 'notice'; el.dataset.n = ++noticeSeq; el.style.setProperty('--nc', kind.c);
   el.innerHTML = `<div class="nic">${NIC[kind.ic] || NIC.check}</div>
-    <div class="ntx"><div class="ntop"><b>${esc(n.title)}</b><time>${clock(new Date(n.at || Date.now()))}</time></div>${n.body ? `<p>${esc(n.body)}</p>` : ''}</div>
+    <div class="ntx"><div class="ntop"><b>${esc(n.title)}</b><time>${clock(new Date(n.at || Date.now()))}</time></div>${n.body ? '<div class="nbody"></div>' : ''}</div>
     <button class="nx" title="Fechar">${ICON.x}</button>`;
+  if (n.body) IlhaMarkdown.renderInto(el.querySelector('.nbody'), n.body);
   const close = () => { el.classList.add('out'); setTimeout(() => { el.remove(); sendRect(); }, 240); };
   el.addEventListener('click', e => {
     close();

@@ -28,7 +28,7 @@
   const session = (o) => ({ id: 's' + Math.random().toString(36).slice(2, 6), agent: 'claude', project: 'island', cwd: '', state: 'running', detail: 'Editando core.rs', prompt: 'Adicione testes', steps: [], files: [], last_message: '', question: '', permission: null, suggestions: [], started_at: now - 3 * MIN, ended_at: 0, updated_at: now, model: '', context: null, ...o });
   const SNAP = {
     sessions: [], usage: { five_hour: { used: 37, resets_at: Math.floor(now / 1000) + 7200 }, seven_day: { used: 64, resets_at: null }, updated_at: now },
-    codex_usage: {}, stats: { total: 0, today: 0, streak: 0 }, history: [], cfg,
+    agent_presence: { codex: false, claude: true }, codex_usage: {}, stats: { total: 0, today: 0, streak: 0 }, history: [], cfg,
     claude: { found: true, installed: true, seen: true }, codex: { found: false, installed: false, seen: false },
     server_error: null, shortcut_error: null, usage_error: null, version: 'mock'
   };
@@ -43,6 +43,16 @@
         session({ project: 'site', detail: 'Editando checkout.tsx', steps: [{ id: '1', label: 'Editando', target: 'checkout.tsx', state: 'running' }] })
       ];
       break;
+    case 'usage':
+      SNAP.codex = { found: true, installed: true, seen: true };
+      SNAP.agent_presence = { codex: true, claude: true };
+      SNAP.codex_usage = { five_hour: { used: 23, resets_at: Math.floor(now / 1000) + 7200 }, seven_day: { used: 4, resets_at: null }, updated_at: now };
+      break;
+    case 'markdown':
+      SNAP.codex = { found: true, installed: true, seen: false };
+      SNAP.sessions = [session({ agent: 'codex', project: 'island', state: 'question', detail: 'Tem uma pergunta para você', ended_at: now, question: '**Resumo cortado', last_message: '# Resultado\n\n**O que mudou:**\n- **Editor colaborativo:** presença em tempo real.\n- Arquivo `use-collab.ts` atualizado.\n\n```js\nconst pronto = true;\n```\n\nContinuar com a próxima etapa?' })];
+      break;
+    case 'codex': SNAP.codex = { found: true, installed: false, seen: false }; break;
     case 'meeting': CAL.events = [meeting(4)]; break;
     case 'music': MEDIA = song; break;
     case 'busy': MEDIA = song; CAL.events = [meeting(6, { title: 'Daily do time com um título longo' })]; break;
@@ -58,6 +68,7 @@
     get_net: () => ({ online: true, wired: false, wifi: true, network: 'Casa', bluetooth: true, devices: [] }),
     get_weather: () => ({ city: 'São Paulo', temp: 24.6, code: 2, day: true, max: 28, min: 19 }),
     save_config: a => { SNAP.cfg = a.cfg; window.__emit('state', SNAP); return SNAP; },
+    set_codex: a => { SNAP.codex.installed = a.on; SNAP.codex.seen = false; return SNAP; },
     get_notes: () => NOTES, get_note: () => '', set_notes: a => { NOTES = a.json; }, get_shelf: () => [], get_clips: () => [], get_lyrics: () => null
   };
   window.__TAURI__ = {
@@ -80,7 +91,7 @@
   // a scenario picker, outside the island
   const pick = document.createElement('select');
   pick.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:9;font:13px system-ui;padding:4px';
-  for (const s of ['calm', 'ai', 'meeting', 'music', 'busy', 'notes']) pick.add(new Option(s, s, false, s === scenario));
+  for (const s of ['calm', 'ai', 'markdown', 'codex', 'usage', 'meeting', 'music', 'busy', 'notes']) pick.add(new Option(s, s, false, s === scenario));
   pick.onchange = () => { const q = new URLSearchParams(location.search); q.set('s', pick.value); location.search = q; };
   document.body.appendChild(pick);
 

@@ -147,13 +147,24 @@ function connectPage() {
   let codexStatus;
   if (!x.found) codexStatus = '<span class="warn">Codex não encontrado neste PC.</span>';
   else if (!x.installed) codexStatus = '<span>Acompanha o OpenAI Codex (app, terminal ou VS Code) enquanto ele programa.</span>';
-  else if (!x.seen) codexStatus = '<span class="ok">Conectado. No Codex, digite <b>/hooks</b> e confie nos ganchos da Ilha, depois comece um chat novo.</span>';
+  else if (!x.seen) codexStatus = '<span class="warn">Configurado, aguardando atividade. Confira abaixo como autorizar os hooks no Codex.</span>';
   else codexStatus = '<span class="ok">Conectado e recebendo eventos. Permissões são respondidas no próprio Codex.</span>';
   let h = `<p class="lead">Ligue o que você usa. A ilha cuida do resto: sem janelas para escolher, sem código.</p>`;
   h += `<div class="label">IA de código</div><div class="card list">
     <div class="item"><div class="ic">${ICON.bot}</div><div class="tx"><b>Claude Code</b>${status}</div>${sw('swClaude', c.installed, !c.found && !c.installed)}</div>
     <div class="item"><div class="ic">${ICON.bot}</div><div class="tx"><b>Codex</b>${codexStatus}</div>${sw('swCodex', x.installed, !x.found && !x.installed)}</div>
   </div>`;
+  if (x.installed) h += `<section class="card codex-setup" aria-labelledby="codexSetupTitle">
+    <h3 id="codexSetupTitle">${x.seen ? 'Como autorizar os hooks do Codex' : 'Autorize os hooks no Codex'}</h3>
+    <p>Depois de ligar esta conexão, autorize os hooks da Ilha no próprio Codex:</p>
+    <ol>
+      <li>No aplicativo Codex, abra <strong>Configurações → Hooks</strong> (ou <strong>Revisar hooks</strong>, se aparecer no chat).</li>
+      <li>Revise os hooks identificados como <strong>Ilha</strong> e escolha confiar ou autorizar.</li>
+      <li>Envie uma nova mensagem. Se a atividade não aparecer, abra um chat novo.</li>
+    </ol>
+    <p>No terminal, digite <code>/hooks</code> para revisar e confiar nos hooks da Ilha.</p>
+    <p>Hooks novos ou alterados precisam de uma nova autorização. Enquanto estiverem sem confiança, o Codex não envia atividade à Ilha.</p>
+  </section>`;
   const acc = S.cfg.usage_from_account;
   const accStatus = !acc
     ? '<span>Mostra os limites de 5 horas e da semana também quando você usa a aba Code do app Claude.</span>'
@@ -436,7 +447,7 @@ $('#page').addEventListener('change', async e => {
     paintChrome(); render(); return;
   }
   if (t.id === 'swCodex') {
-    try { S = await invoke('set_codex', { on: t.checked }); toast(t.checked ? 'Codex conectado' : 'Codex desconectado'); }
+    try { S = await invoke('set_codex', { on: t.checked }); toast(t.checked ? 'Codex configurado. Autorize os hooks em Configurações → Hooks no Codex.' : 'Codex desconectado'); }
     catch (err) { toast(String(err), true); }
     paintChrome(); render(); return;
   }

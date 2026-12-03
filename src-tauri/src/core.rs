@@ -121,6 +121,7 @@ pub struct Snapshot {
     pub sessions: Vec<Session>,
     pub usage: Usage,
     pub codex_usage: Usage,
+    pub agent_presence: crate::agent_presence::AgentPresence,
     pub stats: Stats,
     pub history: Vec<HistoryItem>,
     pub cfg: Config,
@@ -151,6 +152,7 @@ pub struct Core {
     history: Mutex<Vec<HistoryItem>>,
     usage: Mutex<Usage>,
     codex_usage: Mutex<Usage>,
+    agent_presence: Mutex<crate::agent_presence::AgentPresence>,
     claude_installed: Mutex<bool>,
     claude_seen: Mutex<bool>,
     codex_installed: Mutex<bool>,
@@ -194,6 +196,7 @@ impl Core {
                 history: Mutex::new(history),
                 usage: Mutex::new(usage),
                 codex_usage: Mutex::new(Usage::default()),
+                agent_presence: Mutex::new(crate::agent_presence::read().unwrap_or_default()),
                 claude_installed: Mutex::new(installed),
                 claude_seen: Mutex::new(false),
                 codex_installed: Mutex::new(crate::codex::is_installed()),
@@ -248,6 +251,7 @@ impl Core {
             sessions: self.sessions.lock().unwrap().iter().filter(|s| self.enabled(&s.agent)).cloned().collect(),
             usage: if claude_on { self.usage.lock().unwrap().clone() } else { Usage::default() },
             codex_usage: if codex_on { self.codex_usage.lock().unwrap().clone() } else { Usage::default() },
+            agent_presence: *self.agent_presence.lock().unwrap(),
             stats: Self::stats(&history),
             history: history.iter().rev().take(150).cloned().collect(),
             cfg: self.cfg(),
@@ -266,6 +270,15 @@ impl Core {
             usage_error: self.usage_error.lock().unwrap().clone(),
             version: env!("CARGO_PKG_VERSION").into(),
         }
+    }
+
+    pub fn set_agent_presence(&self, presence: crate::agent_presence::AgentPresence) {
+        {
+            let mut current = self.agent_presence.lock().unwrap();
+            if *current == presence { return; }
+            *current = presence;
+        }
+        self.emit();
     }
 
     pub fn emit(&self) {
@@ -437,12 +450,10 @@ impl Core {
                 "PermissionRequest" => {
                     let tool = ev["tool_name"].as_str().unwrap_or("");
                     if agent == "codex" {
-                        // Observation only: Codex retains its normal approval flow.
-                        let (label, target) = crate::codex_activity::describe(ev);
-                        s.state = "question".into();
-                        s.detail = "Quer permissão: responda no Codex".into();
-                        s.question = if target.is_empty() { label } else { format!("{label} {target}") };
-                        finished = Some(("question", s.clone()));
+                        // The hook runs before automatic approval too; this event
+                        // alone does not indicate a question to the user.
+                        start_if_needed(s);
+                        crate::codex_activity::permission_request(s);
                     } else if tool == "AskUserQuestion" {
                         // answered in Claude Code itself; the island only says it is waiting
                         let q = ev["tool_input"]["questions"][0]["question"].as_str().unwrap_or("Claude tem uma pergunta.");

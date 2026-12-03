@@ -96,7 +96,7 @@ function renderLine() {
   island.classList.toggle('tucked', tucked && !shouldExpand());
   if (!tucked) return;
   const s = focusSession();
-  const used = Math.max(limit(S?.usage.five_hour)?.used ?? -1, limit(S?.codex_usage?.five_hour)?.used ?? -1);
+  const used = Math.max(agentOpen('claude') ? limit(S?.usage.five_hour)?.used ?? -1 : -1, agentOpen('codex') ? limit(S?.codex_usage?.five_hour)?.used ?? -1 : -1);
   const active = s && (s.state === 'running' || s.state === 'question' || (s.state !== 'idle' && !seen.has(seenKey(s))));
   const fill = used >= 0 ? used : active ? 100 : 0;
   const c = active ? color(s.state) : used >= 0 ? limitColor(used) : '#555';

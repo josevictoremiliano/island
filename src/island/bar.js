@@ -3,7 +3,7 @@
 // ---------- resting island: what goes left / right (Settings → Island) ----------
 const WMO = c => c === 0 ? '☀️' : c <= 2 ? '🌤️' : c === 3 ? '☁️' : c <= 48 ? '🌫️' : c <= 67 ? '🌧️' : c <= 77 ? '❄️' : c <= 82 ? '🌦️' : c <= 86 ? '🌨️' : '⛈️';
 function usageChips() {
-  const five = limit(S.usage.five_hour), cx = codexActive() ? limit(S.codex_usage.five_hour) : null, both = five && cx, out = [];
+  const five = agentOpen('claude') ? limit(S.usage.five_hour) : null, cx = codexActive() ? limit(S.codex_usage.five_hour) : null, both = five && cx, out = [];
   if (five) out.push(`<span class="chip" title="Claude · limite de 5 horas">${ring(five.used, limitColor(five.used))}${both ? '<small>C</small>' : ''}${five.used}%</span>`);
   if (cx) out.push(`<span class="chip" title="Codex · limite de 5 horas">${ring(cx.used, limitColor(cx.used))}${both || !five ? '<small>CX</small>' : ''}${cx.used}%</span>`);
   return out.join('');

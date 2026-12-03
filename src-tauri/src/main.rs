@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod account_usage;
+mod agent_presence;
 mod calendar;
 mod claude;
 mod clipboard;
@@ -520,6 +521,10 @@ fn quit(window: WebviewWindow, app: AppHandle) {
 }
 
 fn main() {
+    if std::env::args().any(|a| a == "--probe-agents") {
+        println!("{}", serde_json::to_string(&agent_presence::read()).unwrap_or_default());
+        return;
+    }
     if std::env::args().any(|a| a == "--probe") {
         println!("MÚSICA:\n{}\n\nSISTEMA:\n{}\n\nREDE:\n{}\n\nCODEX: encontrado={} conectado={}\n\nUSO DA CONTA:\n{}\n\nUSO DO CODEX:\n{}", media::probe(), system::probe(), net::probe(), codex::found(), codex::is_installed(), account_usage::probe(), codex_usage::probe());
         return;
@@ -574,6 +579,7 @@ fn main() {
             net::spawn(handle.clone());
             account_usage::spawn(core.clone());
             codex_usage::spawn(core.clone());
+            agent_presence::spawn(core.clone());
             focus::spawn(handle.clone(), core.clone());
             lyrics::spawn(handle.clone(), core.clone());
             calendar::spawn(handle.clone(), core.clone());

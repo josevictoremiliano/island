@@ -1,0 +1,23 @@
+/* Compact typography shared by AI answers, plans and notification previews. */
+.markdown { white-space: normal; line-height: 1.5; overflow-wrap: anywhere; }
+.markdown > :first-child { margin-top: 0; }
+.markdown > :last-child { margin-bottom: 0; }
+.markdown p { margin: 0 0 .65em; }
+.markdown h3 { font-size: 1.05em; line-height: 1.35; color: #f2f2f4; margin: .9em 0 .4em; font-weight: 650; }
+.markdown strong { font-weight: 650; color: #f2f2f4; }
+.markdown ul, .markdown ol { margin: .35em 0 .7em; padding-left: 1.6em; }
+.markdown li { margin: .2em 0; }
+.markdown li > p { margin: .25em 0; }
+.markdown code { font: .92em/1.5 "Cascadia Code", Consolas, monospace; background: #ffffff0c; color: #e1e4eb; padding: .1em .35em; border-radius: 4px; }
+.markdown pre { margin: .6em 0; padding: 9px 10px; border: 1px solid #ffffff12; border-radius: 8px; background: #09090c; overflow: auto; white-space: pre; overflow-wrap: normal; }
+.markdown pre code { background: none; padding: 0; border-radius: 0; }
+.markdown blockquote { margin: .6em 0; padding-left: 10px; border-left: 2px solid #777780; color: #aaaab4; }
+.markdown hr { border: 0; border-top: 1px solid #ffffff20; margin: .8em 0; }
+.markdown table { display: block; overflow: auto; border-collapse: collapse; max-width: 100%; margin: .6em 0; }
+.markdown th, .markdown td { border: 1px solid #ffffff20; padding: 5px 8px; text-align: left; }
+.markdown th { color: #f2f2f4; background: #ffffff08; }
+.perm .what.markdown { font: inherit; font-size: 12.5px; white-space: normal; word-break: normal; }
+.notice .nbody { margin-top: 4px; font-size: 13px; color: #c9c9cf; max-height: 4.5em; overflow: hidden; }
+.notice .nbody p { display: block; margin: 0 0 .35em; font-size: inherit; color: inherit; overflow: visible; }
+.notice .nbody h3 { font-size: 1em; margin: .3em 0; }
+.notice .nbody pre { padding: 3px 6px; margin: .3em 0; }

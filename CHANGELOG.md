@@ -2,6 +2,21 @@
 
 Todas as mudanças da Ilha. O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.2.3] - 2026-12-03
+
+### Adicionado
+
+- **Uso das duas IAs**: o rodapé mostra Codex e Claude em linhas separadas, nessa ordem, quando as respectivas janelas estão abertas. Ao fechar uma delas, sua linha e seus indicadores somem em até 2 segundos; janelas minimizadas continuam contando como abertas. Quando faltam os números do Claude, a linha explica como ativar a leitura pela conta em Conexões.
+- **Autorizar o Codex**: ao ativar a conexão, a Ilha mostra como revisar e confiar nos hooks em Configurações → Hooks no aplicativo Codex, ou por `/hooks` no terminal. A orientação continua disponível depois que a conexão recebe eventos e explica que hooks novos ou alterados precisam de nova autorização.
+
+### Mudado
+
+- **Respostas formatadas**: cartões de respostas, perguntas, planos e avisos agora exibem Markdown com títulos, listas, negrito, código, citações e tabelas. Perguntas ao final de uma tarefa mostram a resposta completa disponível, em vez do resumo curto. O conteúdo é sanitizado antes da exibição; comandos de pedidos de permissão continuam como texto literal.
+
+### Corrigido
+
+- **Perguntas falsas do Codex**: verificações de permissão para executar comandos, inclusive aprovações automáticas, agora aparecem como atividade silenciosa, sem cartão nem som de pergunta. Perguntas explícitas continuam gerando aviso. O tratamento de perguntas e permissões do Claude Code foi preservado.
+
 ## [0.2.2] - 2026-12-03
 
 ### Corrigido

@@ -121,6 +121,19 @@ pub fn pre(s: &mut Session, ev: &Value) {
     if s.steps.len() > 40 { s.steps.remove(0); }
 }
 
+/// PermissionRequest also runs for automatic approval checks. It is not evidence
+/// that Codex is asking the user a question, so it must not trigger a notice.
+pub fn permission_request(s: &mut Session) {
+    s.permission = None;
+    s.suggestions.clear();
+    if s.steps.iter().any(|step| step.state == "running" && step.label == "Perguntando") {
+        return;
+    }
+    s.state = "running".into();
+    s.question.clear();
+    s.detail = "Verificando permissão no Codex…".into();
+}
+
 pub fn post(s: &mut Session, ev: &Value) {
     let id = ev["tool_use_id"].as_str().unwrap_or("");
     let failed = failed(ev);
@@ -197,6 +210,24 @@ pub fn interrupt(s: &mut Session, now: i64) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn automatic_permission_checks_are_activity_and_real_questions_still_wait() {
+        let mut s = Session::default();
+        let command = json!({"tool_name":"Bash","tool_use_id":"c","tool_input":{"command":"npm test"}});
+        pre(&mut s, &command);
+        permission_request(&mut s);
+        assert_eq!(s.state, "running");
+        assert!(s.question.is_empty());
+        assert!(s.permission.is_none());
+        post(&mut s, &command);
+        assert_eq!(s.state, "running");
+        let question = json!({"tool_name":"request_user_input","tool_use_id":"q","tool_input":{"questions":[{"question":"Qual opção?"}]}});
+        pre(&mut s, &question);
+        permission_request(&mut s);
+        assert_eq!(s.state, "question");
+        assert_eq!(s.question, "Qual opção?");
+    }
 
     #[test]
     fn canonical_and_native_shell_inputs_are_described() {

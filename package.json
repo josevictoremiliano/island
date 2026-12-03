@@ -1,15 +1,21 @@
 {
   "name": "ilha",
   "private": true,
-  "version": "0.2.2",
+  "version": "0.2.3",
   "scripts": {
     "tauri": "tauri",
     "dev": "tauri dev",
     "build": "tauri build",
     "icon": "tauri icon app-icon.svg",
-    "test": "node --test tests/logic.test.js"
+    "test": "node --test tests/*.test.js",
+    "postinstall": "node scripts/vendor-markdown.cjs"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2"
+    "@tauri-apps/cli": "^2",
+    "jsdom": "29.1.1"
+  },
+  "dependencies": {
+    "dompurify": "3.5.1",
+    "marked": "18.4.0"
   }
 }

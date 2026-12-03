@@ -40,7 +40,7 @@ O Codex lê `~/.codex/hooks.json`, no mesmo formato, mas só aceita ganchos de *
 curl.exe -s -m 3 --noproxy 127.0.0.1 -H X-Island-Token:<token> -H Content-Type:application/json -d@- http://127.0.0.1:47900/codex
 ```
 
-Sem aspas, sem `&` e sem `@` no começo de uma palavra, porque versões antigas do Codex e o PowerShell quebram com isso. Os ganchos aguardam somente o POST local (limite de 3 segundos no `curl`), para que eventos de início, ferramenta e conclusão cheguem na ordem do fluxo. A resposta da Ilha é vazia (`{}`) e não decide permissões: **as permissões do Codex são respondidas no próprio Codex**; a ilha mostra que ele está esperando.
+Sem aspas, sem `&` e sem `@` no começo de uma palavra, porque versões antigas do Codex e o PowerShell quebram com isso. Os ganchos aguardam somente o POST local (limite de 3 segundos no `curl`), para que eventos de início, ferramenta e conclusão cheguem na ordem do fluxo. A resposta da Ilha é vazia (`{}`) e não decide permissões: **as permissões do Codex são respondidas no próprio Codex**; a Ilha mostra a verificação como atividade, sem aviso ou som de pergunta. O evento também ocorre em aprovações automáticas; perguntas explícitas de `request_user_input` continuam gerando aviso.
 
 `codex_activity.rs` interpreta os nomes e entradas próprios do Codex: `Bash` (nome usado pelos hooks para comandos, inclusive `exec_command`), `apply_patch`, planejamento, subagentes, perguntas e ferramentas MCP. Também aceita nomes nativos como `exec_command` e `shell_command`. Os cabeçalhos de `apply_patch` identificam todos os arquivos alterados, incluindo criação, remoção e movimentação, e a contagem só é atualizada após sucesso. O `tool_response` do Codex é o texto que o modelo lê: no `apply_patch` ele começa com `Exit code: N`, e isso marca o passo como falho (erros estruturados, como os de MCP, também). No `Bash` a resposta é só a saída do comando, sem código de saída, então a ilha não tem como saber se ele falhou; ferramentas paralelas mantêm visível a ação que ainda está rodando.
 
@@ -50,7 +50,7 @@ Depois de atualizar uma Ilha já conectada, desligue e ligue **Configurações �
 
 Conforme a [documentação oficial dos hooks](https://learn.chatgpt.com/docs/hooks), o Codex pede para você **confiar** em ganchos novos: no Codex, digite `/hooks` e confie nos da Ilha.
 
-O uso do plano do Codex vem dos arquivos de sessão dele (`~/.codex/sessions/AAAA/MM/DD/rollout-*.jsonl`, campo `rate_limits`); `codex_usage.rs` lê o mais recente. Quando a janela de 5 h já reiniciou, o Codex não está em uso e a ilha esconde esses números.
+O uso do plano do Codex vem dos arquivos de sessão dele (`~/.codex/sessions/AAAA/MM/DD/rollout-*.jsonl`, campo `rate_limits`); `codex_usage.rs` lê o mais recente. O rodapé mostra uma linha por aplicativo conectado com janela aberta: Codex primeiro, Claude abaixo. `agent_presence.rs` verifica as janelas a cada 2 segundos; minimizar mantém a linha, fechar ou deixar só processos sem janela a oculta. Isso também vale para os indicadores compactos. O histórico de sessões e limites salvos não mantém uma linha visível sozinho. Se a janela de 5 h reiniciou, o uso é mostrado como zero enquanto o aplicativo continua aberto. Para mostrar os números do Claude pelo app, ative **Configurações → Conexões → Ler o uso pela sua conta Claude**; sem dados, a linha mostra essa orientação, ou o erro da consulta, em vez de inventar uma porcentagem.
 
 ## Testar sem uma IA de verdade
 
@@ -63,3 +63,9 @@ $t = Get-Content "$env:APPDATA\dev.ilha.desktop\token"
 '{"hook_event_name":"Stop","session_id":"teste","cwd":"C:/projeto","last_assistant_message":"Pronto."}' |
   curl.exe -s -H "X-Island-Token: $t" -H "Content-Type: application/json" --data-binary '@-' "http://127.0.0.1:47900/hook?agent=claude"
 ```
+
+### Exibição das respostas
+
+Respostas e perguntas na Ilha são formatadas em Markdown (títulos, listas, negrito, código, citações e tabelas). O texto passa pelo sanitizador nativo do WebView2, com DOMPurify como fallback em versões anteriores. HTML vindo da resposta é exibido como texto; links e imagens mantêm o rótulo, sem navegação ou carregamento externo. Comandos de pedidos de permissão continuam em texto literal.
+
+Ao ativar o Codex, Conexões mostra o passo a passo para autorizar os hooks em **Configurações → Hooks** no aplicativo Codex, ou por `/hooks` no terminal. A orientação permanece disponível após a conexão receber eventos.
