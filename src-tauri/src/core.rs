@@ -306,6 +306,7 @@ impl Core {
     /// Handles one hook event. For a permission request it returns a receiver that gets the island's decision.
     pub fn on_hook(&self, agent: &str, ev: &Value) -> Option<(String, u64, oneshot::Receiver<Value>)> {
         let name = ev["hook_event_name"].as_str().unwrap_or("");
+        // Codex subagents report with the parent's session_id: their activity stays in the parent's session.
         let sid = ev["session_id"].as_str().unwrap_or("").to_string();
         if sid.is_empty() {
             return None;
@@ -347,6 +348,9 @@ impl Core {
                 }
             }
             s.updated_at = now;
+            if agent == "codex" {
+                if let Some(model) = ev["model"].as_str() { s.model = model.into(); }
+            }
             let start_if_needed = |s: &mut Session| {
                 if s.state != "running" && s.state != "question" {
                     s.state = "running".into();
@@ -366,6 +370,29 @@ impl Core {
                     s.question.clear();
                     s.last_message.clear();
                     s.prompt = clip(ev["prompt"].as_str().unwrap_or(""), 300);
+                    s.detail = "Pensando…".into();
+                }
+                "PreToolUse" if agent == "codex" => {
+                    start_if_needed(s);
+                    crate::codex_activity::pre(s, ev);
+                    if s.state == "question" { finished = Some(("question", s.clone())); }
+                }
+                "PostToolUse" if agent == "codex" => {
+                    start_if_needed(s);
+                    crate::codex_activity::post(s, ev);
+                }
+                "Interrupt" if agent == "codex" => crate::codex_activity::interrupt(s, now),
+                "PreCompact" if agent == "codex" => {
+                    start_if_needed(s);
+                    s.detail = "Compactando contexto…".into();
+                }
+                "SubagentStart" if agent == "codex" => {
+                    start_if_needed(s);
+                    crate::codex_activity::subagent_start(s, ev);
+                }
+                "SubagentStop" if agent == "codex" => crate::codex_activity::subagent_stop(s, ev),
+                "PostCompact" if agent == "codex" => {
+                    start_if_needed(s);
                     s.detail = "Pensando…".into();
                 }
                 "PreToolUse" => {
@@ -404,8 +431,8 @@ impl Core {
                 "PermissionRequest" => {
                     let tool = ev["tool_name"].as_str().unwrap_or("");
                     if agent == "codex" {
-                        // Codex runs its hooks in the background: the island can only say it is waiting
-                        let (label, target) = Self::describe(ev);
+                        // Observation only: Codex retains its normal approval flow.
+                        let (label, target) = crate::codex_activity::describe(ev);
                         s.state = "question".into();
                         s.detail = "Quer permissão: responda no Codex".into();
                         s.question = if target.is_empty() { label } else { format!("{label} {target}") };

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use crate::server::PORT;
 
-const EVENTS: [&str; 7] = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest", "Stop", "SessionEnd"];
+const EVENTS: [&str; 12] = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest", "Stop", "SessionEnd", "Interrupt", "PreCompact", "PostCompact", "SubagentStart", "SubagentStop"];
 
 fn home() -> Option<PathBuf> {
     std::env::var_os("CODEX_HOME").map(PathBuf::from).or_else(|| dirs::home_dir().map(|h| h.join(".codex")))
@@ -108,7 +108,12 @@ pub fn install(token: &str) -> Result<(), String> {
     if !config.is_object() {
         config = json!({});
     }
-    strip(&mut config);
+    configure(&mut config, token);
+    write(&config)
+}
+
+fn configure(config: &mut Value, token: &str) {
+    strip(config);
     let obj = config.as_object_mut().unwrap();
     let hooks = obj.entry("hooks").or_insert_with(|| json!({}));
     if !hooks.is_object() {
@@ -116,25 +121,49 @@ pub fn install(token: &str) -> Result<(), String> {
     }
     let hooks = hooks.as_object_mut().unwrap();
     for event in EVENTS {
-        // the island only watches, so Codex never has to wait for it (SessionEnd allows no background hook)
-        let mut hook = json!({ "type": "command", "command": command(token), "statusMessage": "Ilha" });
-        if event == "SessionEnd" {
-            hook["timeout"] = json!(3);
-        } else {
-            hook["timeout"] = json!(5);
-            hook["async"] = json!(true);
-        }
+        // Await this tiny local POST so lifecycle events cannot overtake tool events.
+        // An unavailable island costs at most 3 s; the response never decides permissions.
+        let hook = json!({ "type": "command", "command": command(token), "statusMessage": "Ilha", "timeout": if matches!(event, "SessionEnd" | "Interrupt") { 3 } else { 5 } });
         let groups = hooks.entry(event).or_insert_with(|| json!([]));
         if !groups.is_array() {
             *groups = json!([]);
         }
         groups.as_array_mut().unwrap().push(json!({ "hooks": [hook] }));
     }
-    write(&config)
 }
 
 pub fn uninstall() -> Result<(), String> {
     let mut config = read()?;
     strip(&mut config);
     write(&config)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn updates_old_hooks_without_removing_other_integrations() {
+        let other = json!({"type":"command","command":"other-tool"});
+        let mut config = json!({"description":"personal hooks","hooks":{
+            "PreToolUse":[{"matcher":"Bash","hooks":[other.clone(),{"type":"command","command":command("old"),"async":true}]}]
+        }});
+        configure(&mut config, "new");
+        let once = config.clone();
+        configure(&mut config, "new");
+        assert_eq!(config, once);
+        assert_eq!(config["description"], "personal hooks");
+        assert_eq!(config["hooks"]["PreToolUse"][0]["hooks"][0], other);
+        for event in EVENTS {
+            let ours: Vec<_> = config["hooks"][event].as_array().unwrap().iter()
+                .flat_map(|g| g["hooks"].as_array().unwrap()).filter(|h| is_ours(h)).collect();
+            assert_eq!(ours.len(), 1, "{event}");
+            assert_ne!(ours[0]["async"], true);
+            assert!(ours[0]["command"].as_str().unwrap().contains("Token:new"));
+        }
+        assert_eq!(config["hooks"]["Interrupt"][0]["hooks"][0]["timeout"], 3);
+        strip(&mut config);
+        assert_eq!(config["hooks"].as_object().unwrap().len(), 1);
+        assert_eq!(config["hooks"]["PreToolUse"][0]["hooks"], json!([other]));
+    }
 }

@@ -18,6 +18,7 @@ A janela da ilha é bem maior que a pílula visível. Para os cliques passarem p
 | `config.rs` | `Config` salva em `%APPDATA%\dev.ilha.desktop\config.json` (todos os campos têm padrão) |
 | `server.rs` | Servidor HTTP em `127.0.0.1:47900`: `/hook` (Claude Code), `/codex`, `/status` (status line). Exige o token |
 | `claude.rs` / `codex.rs` | Liga e desliga os ganchos em `~/.claude/settings.json` e `~/.codex/hooks.json` |
+| `codex_activity.rs` | Traduz ferramentas, patches, falhas e interrupções do Codex para o estado das sessões |
 | `hover.rs` | Clique atravessando a parte vazia da janela |
 | `media.rs` | Música (controles de mídia do Windows, WinRT): título, capa, posição, tocar/pausar/pular |
 | `lyrics.rs` | Letras do lrclib.net |

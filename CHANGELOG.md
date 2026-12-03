@@ -2,6 +2,11 @@
 
 Todas as mudanças da Ilha. O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+### Mudado
+- **Codex**: a ilha entende melhor o que ele está fazendo: comandos, leituras, buscas, planejamento, ferramentas MCP e os arquivos de cada `apply_patch` (contados só se o patch deu certo). Mostra perguntas, interrupções e a compactação de contexto. Subagentes aparecem como passos do chat principal, sem avisos à parte. Depois de atualizar, desligue e ligue Configurações → Conexões → Codex.
+
 ## [0.2.0] - 2026-11-30
 
 ### Adicionado

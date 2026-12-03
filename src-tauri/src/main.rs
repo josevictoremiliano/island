@@ -5,6 +5,7 @@ mod calendar;
 mod claude;
 mod clipboard;
 mod codex;
+mod codex_activity;
 mod codex_usage;
 mod config;
 mod focus;

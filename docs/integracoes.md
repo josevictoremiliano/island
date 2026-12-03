@@ -34,15 +34,21 @@ A status line só roda no **terminal**. Na aba Code do app Claude ela não roda;
 
 ## Codex
 
-O Codex lê `~/.codex/hooks.json`, no mesmo formato, mas só aceita ganchos de **comando**. `codex.rs` registra, para `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PermissionRequest`, `Stop` e `SessionEnd`:
+O Codex lê `~/.codex/hooks.json`, no mesmo formato, mas só aceita ganchos de **comando**. `codex.rs` registra, para `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PermissionRequest`, `Stop`, `SessionEnd`, `Interrupt`, `PreCompact`, `PostCompact`, `SubagentStart` e `SubagentStop`:
 
 ```
 curl.exe -s -m 3 --noproxy 127.0.0.1 -H X-Island-Token:<token> -H Content-Type:application/json -d@- http://127.0.0.1:47900/codex
 ```
 
-Sem aspas, sem `&` e sem `@` no começo de uma palavra, porque versões antigas do Codex e o PowerShell quebram com isso. Os ganchos rodam em segundo plano (`async`), então **as permissões do Codex são respondidas no próprio Codex**; a ilha só mostra que ele está esperando.
+Sem aspas, sem `&` e sem `@` no começo de uma palavra, porque versões antigas do Codex e o PowerShell quebram com isso. Os ganchos aguardam somente o POST local (limite de 3 segundos no `curl`), para que eventos de início, ferramenta e conclusão cheguem na ordem do fluxo. A resposta da Ilha é vazia (`{}`) e não decide permissões: **as permissões do Codex são respondidas no próprio Codex**; a ilha mostra que ele está esperando.
 
-O Codex pede para você **confiar** em ganchos novos: no Codex, digite `/hooks` e confie nos da Ilha.
+`codex_activity.rs` interpreta os nomes e entradas próprios do Codex: `Bash` (nome usado pelos hooks para comandos, inclusive `exec_command`), `apply_patch`, planejamento, subagentes, perguntas e ferramentas MCP. Também aceita nomes nativos como `exec_command` e `shell_command`. Os cabeçalhos de `apply_patch` identificam todos os arquivos alterados, incluindo criação, remoção e movimentação, e a contagem só é atualizada após sucesso. O `tool_response` do Codex é o texto que o modelo lê: no `apply_patch` ele começa com `Exit code: N`, e isso marca o passo como falho (erros estruturados, como os de MCP, também). No `Bash` a resposta é só a saída do comando, sem código de saída, então a ilha não tem como saber se ele falhou; ferramentas paralelas mantêm visível a ação que ainda está rodando.
+
+`Interrupt` retira a sessão do estado trabalhando sem anunciar uma conclusão bem-sucedida. `PreCompact` e `PostCompact` mostram a compactação de contexto. O campo `model` alimenta a identificação do modelo. Subagentes usam o `session_id` do pai, então ficam na sessão do chat principal: `SubagentStart` abre um passo "Subagente" e `SubagentStop` o conclui, sem aviso nem entrada no histórico. Só o `Stop` do chat principal conclui a sessão.
+
+Depois de atualizar uma Ilha já conectada, desligue e ligue **Configurações → Conexões → Codex** para substituir os hooks antigos. A atualização preserva os ganchos de outras integrações. Abra um chat novo após revisar a confiança dos hooks.
+
+Conforme a [documentação oficial dos hooks](https://learn.chatgpt.com/docs/hooks), o Codex pede para você **confiar** em ganchos novos: no Codex, digite `/hooks` e confie nos da Ilha.
 
 O uso do plano do Codex vem dos arquivos de sessão dele (`~/.codex/sessions/AAAA/MM/DD/rollout-*.jsonl`, campo `rate_limits`); `codex_usage.rs` lê o mais recente. Quando a janela de 5 h já reiniciou, o Codex não está em uso e a ilha esconde esses números.
 
