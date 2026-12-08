@@ -7,6 +7,7 @@ mod claude;
 mod clipboard;
 mod codex;
 mod codex_activity;
+mod codex_lifecycle;
 mod codex_usage;
 mod config;
 mod focus;
@@ -579,6 +580,7 @@ fn main() {
             net::spawn(handle.clone());
             account_usage::spawn(core.clone());
             codex_usage::spawn(core.clone());
+            codex_lifecycle::spawn(core.clone());
             agent_presence::spawn(core.clone());
             focus::spawn(handle.clone(), core.clone());
             lyrics::spawn(handle.clone(), core.clone());

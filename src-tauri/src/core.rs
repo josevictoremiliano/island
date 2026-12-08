@@ -74,6 +74,8 @@ pub struct Session {
     pub updated_at: i64,
     pub model: String,
     pub context: Option<i64>,
+    #[serde(skip)]
+    pub codex_turn: crate::codex_lifecycle::Turn,
 }
 
 #[derive(Serialize, serde::Deserialize, Clone)]
@@ -324,8 +326,11 @@ impl Core {
 
     /// Handles one hook event. For a permission request it returns a receiver that gets the island's decision.
     pub fn on_hook(&self, agent: &str, ev: &Value) -> Option<(String, u64, oneshot::Receiver<Value>)> {
+        if agent == "codex" {
+            self.on_codex_hook(ev);
+            return None;
+        }
         let name = ev["hook_event_name"].as_str().unwrap_or("");
-        // Codex subagents report with the parent's session_id: their activity stays in the parent's session.
         let sid = ev["session_id"].as_str().unwrap_or("").to_string();
         if sid.is_empty() || !self.enabled(agent) {
             return None;
@@ -391,29 +396,6 @@ impl Core {
                     s.prompt = clip(ev["prompt"].as_str().unwrap_or(""), 300);
                     s.detail = "Pensando…".into();
                 }
-                "PreToolUse" if agent == "codex" => {
-                    start_if_needed(s);
-                    crate::codex_activity::pre(s, ev);
-                    if s.state == "question" { finished = Some(("question", s.clone())); }
-                }
-                "PostToolUse" if agent == "codex" => {
-                    start_if_needed(s);
-                    crate::codex_activity::post(s, ev);
-                }
-                "Interrupt" if agent == "codex" => crate::codex_activity::interrupt(s, now),
-                "PreCompact" if agent == "codex" => {
-                    start_if_needed(s);
-                    s.detail = "Compactando contexto…".into();
-                }
-                "SubagentStart" if agent == "codex" => {
-                    start_if_needed(s);
-                    crate::codex_activity::subagent_start(s, ev);
-                }
-                "SubagentStop" if agent == "codex" => crate::codex_activity::subagent_stop(s, ev),
-                "PostCompact" if agent == "codex" => {
-                    start_if_needed(s);
-                    s.detail = "Pensando…".into();
-                }
                 "PreToolUse" => {
                     start_if_needed(s);
                     let (label, target) = Self::describe(ev);
@@ -449,12 +431,7 @@ impl Core {
                 }
                 "PermissionRequest" => {
                     let tool = ev["tool_name"].as_str().unwrap_or("");
-                    if agent == "codex" {
-                        // The hook runs before automatic approval too; this event
-                        // alone does not indicate a question to the user.
-                        start_if_needed(s);
-                        crate::codex_activity::permission_request(s);
-                    } else if tool == "AskUserQuestion" {
+                    if tool == "AskUserQuestion" {
                         // answered in Claude Code itself; the island only says it is waiting
                         let q = ev["tool_input"]["questions"][0]["question"].as_str().unwrap_or("Claude tem uma pergunta.");
                         s.state = "question".into();
@@ -537,6 +514,74 @@ impl Core {
         }
         self.emit();
         result
+    }
+
+    fn on_codex_hook(&self, ev: &Value) {
+        use crate::codex_lifecycle::{self as lifecycle, Effect, Origin};
+        if !self.enabled("codex") || lifecycle::is_child_event(ev) { return; }
+        let Some(sid) = ev["session_id"].as_str().filter(|s| !s.is_empty()) else { return };
+        let origin = lifecycle::origin(ev);
+        if matches!(origin, Origin::Background) { return; }
+        let name = ev["hook_event_name"].as_str().unwrap_or("");
+        let at = now();
+        let mut notices = Vec::new();
+        let changed;
+        {
+            let mut list = self.sessions.lock().unwrap();
+            if name == "SessionEnd" {
+                list.retain(|s| s.agent != "codex" || s.id != sid);
+                drop(list);
+                self.emit();
+                return;
+            }
+            let index = match list.iter().position(|s| s.agent == "codex" && s.id == sid) {
+                Some(i) => i,
+                None if matches!(origin, Origin::Root(_))
+                    && ev["turn_id"].as_str().is_some_and(|id| !id.is_empty())
+                    && matches!(name, "UserPromptSubmit" | "PreToolUse") => {
+                    list.push(Session { id: sid.into(), agent: "codex".into(), state: "idle".into(), ..Default::default() });
+                    list.len() - 1
+                }
+                _ => return, // An isolated Stop must never announce an old task.
+            };
+            let session = &mut list[index];
+            if let Origin::Root(path) = origin { lifecycle::attach(session, path); }
+            let before = lifecycle::reconcile(session, at);
+            if before == Effect::Done { notices.push(("done", session.clone(), true)); }
+            let effect = lifecycle::apply(session, ev, at);
+            if effect != Effect::Ignored {
+                if let Some(cwd) = ev["cwd"].as_str() {
+                    session.cwd = cwd.into();
+                    session.project = file_name(cwd);
+                }
+                if effect == Effect::Question { notices.push(("question", session.clone(), false)); }
+            }
+            changed = before != Effect::Ignored || effect != Effect::Ignored;
+            list.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+            list.truncate(MAX_SESSIONS);
+        }
+        if changed {
+            *self.codex_seen.lock().unwrap() = true;
+            for (kind, session, ended) in notices { self.finish(kind, &session, ended); }
+            self.emit();
+        }
+    }
+
+    pub fn reconcile_codex(&self) {
+        use crate::codex_lifecycle::{self as lifecycle, Effect};
+        if !self.enabled("codex") { return; }
+        let mut notices = Vec::new();
+        let mut changed = false;
+        {
+            let mut list = self.sessions.lock().unwrap();
+            for session in list.iter_mut().filter(|s| s.agent == "codex") {
+                let effect = lifecycle::reconcile(session, now());
+                changed |= effect != Effect::Ignored;
+                if effect == Effect::Done { notices.push(session.clone()); }
+            }
+        }
+        for session in notices { self.finish("done", &session, true); }
+        if changed { self.emit(); }
     }
 
     fn finish(&self, kind: &str, s: &Session, ended: bool) {

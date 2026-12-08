@@ -2,6 +2,14 @@
 
 Todas as mudanças da Ilha. O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.2.4] - 2026-12-08
+
+### Corrigido
+
+- **Início e fim das tarefas do Codex**: a Ilha identifica cada turno, ignora eventos repetidos ou de tarefas anteriores e impede que uma ferramenta atrasada reabra uma tarefa concluída. O término é confirmado pelos registros locais do Codex, incluindo quando o hook de finalização não chega, e o cronômetro usa o horário real da conclusão.
+- **Avisos indevidos do Codex**: sessões internas de revisão, memória e subagentes não geram cartões de tarefas nem notificações de conclusão. Tarefas históricas e respostas sem mensagem final não são anunciadas como novos sucessos.
+- **Pensamento sem confirmação**: quando o acompanhamento se perde ou um fim não é confirmado, a Ilha interrompe a indicação de pensamento sem inventar uma conclusão bem-sucedida. A lógica de hooks do Claude Code permanece preservada.
+
 ## [0.2.3] - 2026-12-03
 
 ### Adicionado
