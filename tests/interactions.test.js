@@ -32,7 +32,9 @@ function setup(t) {
   return w;
 }
 
-const session = (id, extra = {}) => ({ id, project: id, agent: 'codex', state: 'running', started_at: 1, steps: [], files: [], ...extra });
+const session = (id, extra = {}) => ({ id, project: id, agent: 'codex', state: extra.can_reply ? 'done' : 'running',
+  ended_at: extra.can_reply ? 2 : 0, last_message: extra.can_reply ? 'Resposta concluída' : '',
+  reply_to: extra.can_reply ? 'answer-' + id : null, started_at: 1, steps: [], files: [], ...extra });
 const permission = request_id => ({ request_id, kind: 'tool', tool: 'Rodando npm test', what: 'npm test', always: false });
 const decisions = w => w.calls.filter(c => c.cmd === 'decide');
 
@@ -66,6 +68,35 @@ test('questions without permissions expand the island, including tucked mode, wh
   assert.equal(w.run('shouldExpand()'), false);
   w.fixture.sessions[0].state = 'done';
   assert.equal(w.run('shouldExpand()'), false);
+});
+
+test('completed or empty Claude questions never hold the island open while real pending input still opens it', t => {
+  const w = setup(t);
+  w.fixture.sessions = [session('claude', { agent: 'claude', state: 'question', ended_at: 123, question: 'Quer continuar?' })];
+  assert.equal(w.run('shouldExpand()'), false);
+  w.fixture.sessions[0].ended_at = 0;
+  w.fixture.sessions[0].question = '';
+  assert.equal(w.run('shouldExpand()'), false);
+  w.fixture.sessions[0].question = 'Escolha uma opção';
+  assert.equal(w.run('shouldExpand()'), true);
+  w.fixture.sessions[0].state = 'done';
+  assert.equal(w.run('shouldExpand()'), false);
+});
+
+test('Claude completion notices stay below the collapsed island and expire without opening the panel', t => {
+  const w = setup(t);
+  w.fixture.sessions = [session('claude', { agent: 'claude', state: 'done', ended_at: 123, last_message: 'Quer continuar?' })];
+  w.run(read('src/island/notices.js'));
+  w.run('sendRect = () => {};');
+  const timers = [];
+  w.setTimeout = (fn, delay) => { timers.push({ fn, delay }); return timers.length; };
+  w.run('showNotice({ id: "ai_done", title: "Claude terminou", body: "Terminou a tarefa." });');
+  assert.equal(w.document.querySelectorAll('.notice').length, 1);
+  assert.equal(w.run('shouldExpand()'), false);
+  assert.equal(w.document.querySelector('#island').classList.contains('expanded'), false);
+  timers.find(t => t.delay === 7000).fn();
+  timers.find(t => t.delay === 240).fn();
+  assert.equal(w.document.querySelectorAll('.notice').length, 0);
 });
 
 test('approval buttons send the displayed request id and disable both decisions while submitting', async t => {
@@ -130,14 +161,14 @@ test('drafts stay separate and a vanished target cannot silently send to another
   w.run('openReply("one");');
   assert.equal(w.document.querySelector('#replyText').value, 'Primeira conversa');
   w.fixture.sessions.shift(); w.run('renderSessions(); sendReply();');
-  assert.equal(w.document.querySelector('#replyText').disabled, true);
+  assert.equal(w.document.querySelector('#aiReply').hidden, true);
   assert.equal(w.document.querySelector('#replyText').value, 'Primeira conversa');
   assert.equal(sends(w).length, 0);
   w.run('openReply("two");');
   assert.equal(w.document.querySelector('#replyText').value, 'Segunda conversa');
 });
 
-test('sending binds literal text to its selected chat, prevents duplicates, and preserves edits made in flight', async t => {
+test('sending closes the composer and consumes exactly one assistant answer until a new answer arrives', async t => {
   const w = setup(t);
   w.fixture.sessions = [session('one', { can_reply: true }), session('two', { can_reply: true })];
   w.run('openReply("one");');
@@ -147,30 +178,50 @@ test('sending binds literal text to its selected chat, prevents duplicates, and 
   assert.equal(sends(w).length, 1);
   const args = sends(w)[0].args;
   assert.equal(args.sessionId, 'one'); assert.equal(args.text, text);
+  assert.equal(args.replyTo, 'answer-one');
   assert.match(args.messageId, /^[\da-f-]{36}$/);
   assert.equal(w.document.querySelector('#replySend').disabled, true);
-  writeReply(w, 'Próxima mensagem');
-  w.finishReply({ id: args.messageId, session_id: 'one', text, state: 'queued' });
+  assert.equal(w.document.querySelector('#replyText').disabled, true);
+  assert.equal(w.document.querySelector('#replyTarget').disabled, true);
+  assert.equal(w.document.querySelector('[data-reply="one"]'), null);
+  w.finishReply({ id: args.messageId, session_id: 'one', reply_to: args.replyTo, text, state: 'queued' });
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(w.document.querySelector('#replyText').value, 'Próxima mensagem');
-  assert.equal(w.document.querySelector('#replyHistory button'), null);
-  assert.equal(w.document.querySelector('.reply-sent div').textContent, text);
-  assert.match(w.document.querySelector('#replyStatus').textContent, /Na fila/);
+  assert.equal(w.document.querySelector('#aiReply').hidden, true);
+  assert.equal(w.document.querySelector('#replyText').value, '');
+  assert.equal(w.run('shouldExpand()'), false);
+  w.run('openReply("one"); sendReply(); renderSessions();');
+  assert.equal(w.document.querySelector('#aiReply').hidden, true);
+  assert.equal(w.document.querySelector('[data-reply="one"]'), null);
+  assert.equal(sends(w).length, 1);
+  w.fixture.sessions[0].reply_to = 'new-answer';
+  w.fixture.sessions[0].last_message = 'Próxima resposta do Codex';
+  w.run('renderSessions(); openReply("one", "answer-one");');
+  assert.equal(w.document.querySelector('#aiReply').hidden, true);
+  w.run('openReply("one", "new-answer");');
+  assert.equal(w.document.querySelector('#aiReply').hidden, false);
+  assert.equal(w.document.querySelector('#replyText').value, '');
 });
 
-test('failures retain the draft and a later confirmed receipt clears the uncertainty', async t => {
+test('definite failures retain an editable draft, while uncertain sends close and cannot be duplicated', async t => {
   const w = setup(t);
   w.fixture.sessions = [session('one', { can_reply: true })];
   w.run('openReply("one");'); writeReply(w, 'Mensagem'); w.run('sendReply();');
   const args = sends(w)[0].args;
-  const receipt = { id: args.messageId, session_id: 'one', text: 'Mensagem', state: 'unknown', error: 'Confira a conversa antes de reenviar.' };
+  const receipt = { id: args.messageId, session_id: 'one', reply_to: args.replyTo, text: 'Mensagem', state: 'failed', error: 'Não consegui iniciar o Codex.' };
   w.finishReply(receipt);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(w.document.querySelector('#replyText').value, 'Mensagem');
-  assert.match(w.document.querySelector('#replyStatus').textContent, /Confira/);
-  w.fixture.reply_outbox = [{ ...receipt, state: 'received', error: null }];
-  w.run('renderReply();');
-  assert.equal(w.document.querySelector('#replyStatus').textContent, 'Recebida pela conversa.');
+  assert.match(w.document.querySelector('#replyStatus').textContent, /iniciar/);
+  assert.equal(w.document.querySelector('#replyText').disabled, false);
+  assert.equal(w.document.querySelector('#aiReply').hidden, false);
+  w.run('sendReply();');
+  const retry = sends(w)[1].args;
+  w.finishReply({ ...receipt, id: retry.messageId, state: 'unknown', error: 'Confira a conversa antes de reenviar.' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(w.document.querySelector('#aiReply').hidden, true);
+  w.run('openReply("one"); sendReply();');
+  assert.equal(sends(w).length, 2);
+  assert.equal(w.document.querySelector('#aiReply').hidden, true);
 });
 
 test('Ctrl+Enter sends, plain Enter preserves multiline input, and Esc keeps the draft for reopening', async t => {
@@ -190,19 +241,52 @@ test('Ctrl+Enter sends, plain Enter preserves multiline input, and Esc keeps the
   input.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
   assert.equal(sends(w).length, 1);
   const args = sends(w)[0].args;
-  w.finishReply({ id: args.messageId, session_id: 'one', text: args.text, state: 'queued' });
+  w.finishReply({ id: args.messageId, session_id: 'one', reply_to: args.replyTo, text: args.text, state: 'queued' });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(input.value, '');
 });
 
-test('the composer refuses empty or oversized messages and keeps native input questions explicit', t => {
+test('the composer refuses empty or oversized messages and does not open for pending native questions', t => {
   const w = setup(t);
-  w.fixture.sessions = [session('one', { can_reply: true, state: 'question', question: 'Qual ambiente?' })];
+  w.fixture.sessions = [session('one', { can_reply: false, state: 'question', question: 'Qual ambiente?' })];
+  w.run('renderSessions(); openReply("one");');
+  assert.equal(w.document.querySelector('[data-reply]'), null);
+  assert.equal(w.document.querySelector('#aiReply').hidden, true);
+  w.fixture.sessions = [session('one', { can_reply: true })];
   w.run('openReply("one");');
-  assert.match(w.document.querySelector('#replyHint').textContent, /aguarda uma escolha no Codex/);
   for (const text of ['  ', 'x'.repeat(8001)]) {
     writeReply(w, text); w.run('sendReply();');
     assert.equal(w.document.querySelector('#replySend').disabled, true);
   }
   assert.equal(sends(w).length, 0);
+});
+
+test('backend acceptance closes the old composer and a late receipt cannot close the next answer editor', async t => {
+  const w = setup(t);
+  w.fixture.sessions = [session('one', { can_reply: true })];
+  w.run('openReply("one");'); writeReply(w, 'Uma resposta'); w.run('sendReply();');
+  const args = sends(w)[0].args;
+  w.fixture.reply_outbox = [{ id: args.messageId, session_id: 'one', reply_to: args.replyTo, state: 'queued' }];
+  w.fixture.sessions[0].can_reply = false;
+  w.run('renderSessions();');
+  assert.equal(w.document.querySelector('#aiReply').hidden, true);
+  assert.equal(w.run('shouldExpand()'), false);
+  assert.equal(w.document.querySelector('[data-reply]'), null);
+  w.fixture.sessions[0].can_reply = true;
+  w.fixture.sessions[0].reply_to = 'answer-two';
+  w.run('renderSessions(); openReply("one");'); writeReply(w, 'Rascunho da segunda resposta');
+  w.fixture.sessions[0].reply_to = null;
+  w.fixture.sessions[0].can_reply = false;
+  w.fixture.sessions[0].state = 'running';
+  w.run('renderSessions();');
+  assert.equal(w.document.querySelector('#aiReply').hidden, true);
+  assert.equal(w.run('shouldExpand()'), false);
+  w.fixture.sessions[0] = session('one', { can_reply: true, reply_to: 'answer-three' });
+  w.run('renderSessions(); openReply("one");');
+  assert.equal(w.document.querySelector('#replyText').value, '');
+  writeReply(w, 'Rascunho da resposta nova');
+  w.finishReply({ id: args.messageId, session_id: 'one', reply_to: args.replyTo, text: args.text, state: 'received' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(w.document.querySelector('#aiReply').hidden, false);
+  assert.equal(w.document.querySelector('#replyText').value, 'Rascunho da resposta nova');
 });

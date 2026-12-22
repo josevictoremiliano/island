@@ -164,11 +164,8 @@ html[data-material] #island.tucked { background: transparent; box-shadow: none; 
 .ai-reply textarea { resize: vertical; min-height: 70px; max-height: 180px; }
 .ai-reply select:focus-visible, .ai-reply textarea:focus-visible, .ai-reply button:focus-visible { outline: 2px solid var(--question); outline-offset: 2px; }
 .reply-foot { margin-top: 8px; }
-.reply-foot span, .reply-sent span { color: #b2b2bd; font-size: 11px; }
+.reply-foot span { color: #b2b2bd; font-size: 11px; }
 .ai-reply button:disabled { opacity: .5; cursor: default; }
-.reply-history { max-height: 120px; overflow: auto; }
-.reply-sent { padding: 8px 0; border-top: 1px solid #30303a; margin-top: 8px; }
-.reply-sent div { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 60px; overflow: auto; }
 .empty { color: #8d8d96; padding: 14px 4px 10px; text-align: center; }
 .empty b { color: #e6e6ea; display: block; margin-bottom: 2px; font-weight: 600; }
 .sess {

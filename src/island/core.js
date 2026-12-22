@@ -84,7 +84,7 @@ function focusSession() {
 }
 // album art comes from whatever app is playing: only a real image data URL may reach a style attribute
 const cleanMedia = m => m && { ...m, art: /^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+$/i.test(m.art || '') ? m.art : '' };
-const needsYou = () => (S?.sessions || []).some(s => s.permission || s.state === 'question');
+const needsYou = () => (S?.sessions || []).some(s => s.permission || (s.state === 'question' && !s.ended_at && !!s.question));
 
 
 // ---------- toast ----------

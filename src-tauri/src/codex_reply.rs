@@ -1,7 +1,7 @@
 //! Text replies use Codex's queue command, addressed to an existing UUID. Never resume or fork a writer.
 use serde::Serialize;
 use serde_json::Value;
-use std::{collections::HashMap, fs::File, io::{BufReader, Read, Seek, SeekFrom}, path::{Path, PathBuf},
+use std::{collections::{HashMap, HashSet}, fs::File, io::{BufReader, Read, Seek, SeekFrom}, path::{Path, PathBuf},
     process::{Command, Stdio}, sync::Mutex, time::{Duration, Instant}};
 
 pub const MAX_TEXT: usize = 8000;
@@ -12,6 +12,7 @@ const READ_LIMIT: u64 = 512 * 1024;
 pub struct Receipt {
     pub id: String,
     pub session_id: String,
+    pub reply_to: String,
     pub text: String,
     /// sending | queued | received | unknown | failed
     pub state: String,
@@ -27,6 +28,7 @@ struct Delivery {
 
 #[derive(Default)]
 struct Outbox {
+    used_answers: HashSet<(String, String)>,
     deliveries: Vec<Delivery>,
     cursors: HashMap<PathBuf, u64>,
 }
@@ -70,11 +72,14 @@ fn live(state: &str) -> bool { matches!(state, "sending" | "queued" | "unknown")
 impl Replies {
     pub fn new() -> Self { Self { executable: executable(), outbox: Mutex::new(Outbox::default()) } }
     pub fn available(&self) -> bool { self.executable.as_ref().is_some_and(|p| p.is_file()) }
+    pub fn can_reply(&self, session: &str, answer: &str) -> bool {
+        !self.outbox.lock().unwrap().used_answers.contains(&(session.into(), answer.into()))
+    }
     pub fn snapshot(&self) -> Vec<Receipt> {
         self.outbox.lock().unwrap().deliveries.iter().map(|d| d.receipt.clone()).collect()
     }
 
-    pub fn prepare(&self, session: &str, id: &str, text: &str, path: &Path) -> Result<(Receipt, Option<Job>), String> {
+    pub fn prepare(&self, session: &str, id: &str, answer: &str, text: &str, path: &Path) -> Result<(Receipt, Option<Job>), String> {
         uuid::Uuid::parse_str(session).map_err(|_| "A conversa não tem um identificador válido.")?;
         uuid::Uuid::parse_str(id).map_err(|_| "O identificador da mensagem não é válido.")?;
         let text = text.trim();
@@ -83,10 +88,15 @@ impl Replies {
         }
         let mut outbox = self.outbox.lock().unwrap();
         if let Some(existing) = outbox.deliveries.iter().find(|d| d.receipt.id == id) {
-            if existing.receipt.session_id != session || existing.receipt.text != text {
+            if existing.receipt.session_id != session || existing.receipt.reply_to != answer || existing.receipt.text != text {
                 return Err("Este identificador já pertence a outra mensagem.".into());
             }
             return Ok((existing.receipt.clone(), None));
+        }
+        if answer.is_empty() { return Err("A resposta do Codex não está mais disponível.".into()); }
+        let answer_key = (session.to_string(), answer.to_string());
+        if outbox.used_answers.contains(&answer_key) {
+            return Err("Você já respondeu a esta mensagem. Aguarde a próxima resposta do Codex.".into());
         }
         if outbox.deliveries.iter().filter(|d| d.receipt.session_id == session && live(&d.receipt.state)).count() >= MAX_PENDING
             || outbox.deliveries.iter().filter(|d| live(&d.receipt.state)).count() >= 100 {
@@ -95,11 +105,12 @@ impl Replies {
         let executable = self.executable.clone().filter(|p| p.is_file())
             .ok_or("Instale ou atualize o Codex CLI para enviar mensagens pela Ilha.")?;
         let start = path.metadata().map_err(|_| "O registro desta conversa não está disponível.")?.len();
-        let receipt = Receipt { id: id.into(), session_id: session.into(), text: text.into(), state: "sending".into(), queue_id: None, error: None };
+        let receipt = Receipt { id: id.into(), session_id: session.into(), reply_to: answer.into(), text: text.into(), state: "sending".into(), queue_id: None, error: None };
         if outbox.deliveries.len() >= 100 {
             if let Some(index) = outbox.deliveries.iter().position(|d| !live(&d.receipt.state)) { outbox.deliveries.remove(index); }
         }
         outbox.cursors.entry(path.into()).or_insert(start);
+        outbox.used_answers.insert(answer_key);
         outbox.deliveries.push(Delivery { receipt: receipt.clone(), path: path.into(), start });
         Ok((receipt.clone(), Some(Job { receipt, executable })))
     }
@@ -122,7 +133,11 @@ impl Replies {
                 }
             }
         }
-        receipt.clone()
+        let receipt = receipt.clone();
+        if receipt.state == "failed" {
+            outbox.used_answers.remove(&(receipt.session_id.clone(), receipt.reply_to.clone()));
+        }
+        receipt
     }
 
     /// Confirmation comes from a new user-message record in this exact transcript, not from a successful CLI exit.
@@ -256,16 +271,16 @@ mod tests {
     fn validation_and_idempotency_bind_each_send_to_its_text_and_conversation() {
         let log = Log::new(); let replies = replies(); let message = id();
         for text in [" ".to_string(), "a".repeat(MAX_TEXT + 1), "🌴".repeat(MAX_TEXT / 2 + 1)] {
-            assert!(replies.prepare(SESSION, &message, &text, &log.0).is_err());
+            assert!(replies.prepare(SESSION, &message, "answer-1", &text, &log.0).is_err());
         }
-        assert!(replies.prepare("project-name", &message, "Olá", &log.0).is_err());
-        assert!(replies.prepare(SESSION, "not-an-id", "Olá", &log.0).is_err());
-        let (receipt, job) = replies.prepare(SESSION, &message, " Olá\nIlha ", &log.0).unwrap();
+        assert!(replies.prepare("project-name", &message, "answer-1", "Olá", &log.0).is_err());
+        assert!(replies.prepare(SESSION, "not-an-id", "answer-1", "Olá", &log.0).is_err());
+        let (receipt, job) = replies.prepare(SESSION, &message, "answer-1", " Olá\nIlha ", &log.0).unwrap();
         assert!(job.is_some()); assert_eq!(receipt.text, "Olá\nIlha");
-        let (_, second_job) = replies.prepare(SESSION, &message, "Olá\nIlha", &log.0).unwrap();
+        let (_, second_job) = replies.prepare(SESSION, &message, "answer-1", "Olá\nIlha", &log.0).unwrap();
         assert!(second_job.is_none());
-        assert!(replies.prepare(OTHER, &message, "Olá\nIlha", &log.0).is_err());
-        assert!(replies.prepare(SESSION, &message, "Outra mensagem", &log.0).is_err());
+        assert!(replies.prepare(OTHER, &message, "answer-1", "Olá\nIlha", &log.0).is_err());
+        assert!(replies.prepare(SESSION, &message, "answer-1", "Outra mensagem", &log.0).is_err());
         assert_eq!(replies.snapshot().len(), 1);
     }
 
@@ -282,8 +297,8 @@ mod tests {
         let log = Log::new(); let replies = replies();
         log.message("Olá");
         let first = id(); let second = id();
-        replies.prepare(SESSION, &first, "Olá", &log.0).unwrap();
-        replies.prepare(SESSION, &second, "Olá", &log.0).unwrap();
+        replies.prepare(SESSION, &first, "answer-1", "Olá", &log.0).unwrap();
+        replies.prepare(SESSION, &second, "answer-2", "Olá", &log.0).unwrap();
         replies.record_result(&first, Ok(QUEUE.into()));
         replies.record_result(&second, Ok(QUEUE.into()));
         log.record(json!({"type":"response_item","payload":{"role":"assistant","content":[{"text":"Olá"}]}}));
@@ -304,7 +319,7 @@ mod tests {
     #[test]
     fn another_transcript_cannot_confirm_a_reply_and_late_cli_results_cannot_undo_confirmation() {
         let log = Log::new(); let other = Log::new(); let replies = replies(); let message = id();
-        replies.prepare(SESSION, &message, "Mensagem", &log.0).unwrap();
+        replies.prepare(SESSION, &message, "answer-1", "Mensagem", &log.0).unwrap();
         other.message("Mensagem");
         assert!(!replies.refresh());
         replies.record_result(&message, Err((true, "Sem confirmação".into())));
@@ -332,17 +347,17 @@ mod tests {
     #[test]
     fn a_cli_launch_failure_is_distinct_from_an_uncertain_delivery_and_is_not_retried() {
         let log = Log::new(); let replies = replies(); let message = id();
-        replies.prepare(SESSION, &message, "Teste", &log.0).unwrap();
+        replies.prepare(SESSION, &message, "answer-1", "Teste", &log.0).unwrap();
         let receipt = replies.record_result(&message, Err((false, "CLI indisponível".into())));
         assert_eq!(receipt.state, "failed");
-        assert!(replies.prepare(SESSION, &message, "Teste", &log.0).unwrap().1.is_none());
+        assert!(replies.prepare(SESSION, &message, "answer-1", "Teste", &log.0).unwrap().1.is_none());
     }
 
     #[test]
     fn current_desktop_queue_record_confirms_unicode_text_without_a_user_message_event() {
         let log = Log::new(); let replies = replies(); let message = id();
         let text = "Teste técnico da Ilha.\nConfirme a implementação. 🌴";
-        replies.prepare(SESSION, &message, text, &log.0).unwrap();
+        replies.prepare(SESSION, &message, "answer-1", text, &log.0).unwrap();
         replies.record_result(&message, Ok(QUEUE.into()));
         log.record(json!({"type":"response_item","payload":{
             "type":"message","id":"msg_current","role":"user",
@@ -351,5 +366,33 @@ mod tests {
         }}));
         assert!(replies.refresh());
         assert_eq!(replies.snapshot()[0].state, "received");
+    }
+
+    #[test]
+    fn each_answer_accepts_only_one_message_even_after_delivery_and_then_allows_the_next_answer() {
+        let log = Log::new(); let replies = replies(); let first = id();
+        assert!(replies.can_reply(SESSION, "answer-1"));
+        replies.prepare(SESSION, &first, "answer-1", "Primeira mensagem", &log.0).unwrap();
+        assert!(!replies.can_reply(SESSION, "answer-1"));
+        for state in ["sending", "queued", "received", "unknown"] {
+            replies.outbox.lock().unwrap().deliveries[0].receipt.state = state.into();
+            assert!(replies.prepare(SESSION, &id(), "answer-1", "Mensagem repetida", &log.0).is_err());
+            assert!(!replies.can_reply(SESSION, "answer-1"));
+        }
+        assert!(replies.can_reply(SESSION, "answer-2"));
+        assert!(replies.prepare(SESSION, &id(), "answer-2", "Próxima resposta", &log.0).unwrap().1.is_some());
+    }
+
+    #[test]
+    fn a_failed_launch_unlocks_the_answer_but_pruning_receipts_cannot_unlock_a_sent_answer() {
+        let log = Log::new(); let replies = replies(); let first = id();
+        replies.prepare(SESSION, &first, "answer-1", "Teste", &log.0).unwrap();
+        replies.record_result(&first, Err((false, "Não iniciou".into())));
+        assert!(replies.can_reply(SESSION, "answer-1"));
+        let retry = id();
+        replies.prepare(SESSION, &retry, "answer-1", "Teste", &log.0).unwrap();
+        replies.record_result(&retry, Ok(QUEUE.into()));
+        replies.outbox.lock().unwrap().deliveries.clear();
+        assert!(!replies.can_reply(SESSION, "answer-1"));
     }
 }

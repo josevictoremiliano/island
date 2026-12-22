@@ -42,6 +42,35 @@ fn codex_permission(ev: &Value) -> Permission {
     }
 }
 
+fn reply_target(session: &Session) -> Option<&str> {
+    if session.agent != "codex" || session.state != "done" || session.ended_at <= 0 || session.last_message.trim().is_empty() {
+        return None;
+    }
+    session.codex_turn.completed_id()
+}
+
+// A completed answer is a notification, even when its last sentence ends with a question mark.
+fn finish_claude(session: &mut Session, message: &str, at: i64) {
+    session.state = "done".into();
+    session.ended_at = at;
+    session.permission = None;
+    session.suggestions.clear();
+    session.question.clear();
+    session.last_message = clip(message, 4000);
+    session.detail = "Pronto".into();
+    for step in session.steps.iter_mut().filter(|step| step.state == "running") { step.state = "done".into(); }
+}
+
+fn claude_notice(sessions: &[Session], agent: &str, event: &Value) -> Option<Session> {
+    if !QUESTION_NOTIFICATIONS.contains(&event["notification_type"].as_str().unwrap_or("")) { return None; }
+    let sid = event["session_id"].as_str().unwrap_or("");
+    let mut notice = sessions.iter().find(|s| s.agent == agent && s.id == sid).cloned().unwrap_or_else(|| Session {
+        agent: agent.into(), id: sid.into(), project: file_name(event["cwd"].as_str().unwrap_or("")), ..Default::default()
+    });
+    notice.question = clip(event["message"].as_str().unwrap_or("Claude precisa de você."), 400);
+    Some(notice)
+}
+
 pub fn now() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
@@ -101,6 +130,7 @@ pub struct Session {
     pub model: String,
     pub context: Option<i64>,
     pub can_reply: bool,
+    pub reply_to: Option<String>,
     #[serde(skip)]
     pub codex_turn: crate::codex_lifecycle::Turn,
 }
@@ -280,7 +310,9 @@ impl Core {
         Snapshot {
             reply_outbox: self.replies.snapshot(),
             sessions: self.sessions.lock().unwrap().iter().filter(|s| self.enabled(&s.agent)).cloned().map(|mut s| {
-                s.can_reply = s.agent == "codex" && s.codex_turn.transcript_path().is_some() && self.replies.available();
+                s.reply_to = reply_target(&s).map(str::to_string);
+                s.can_reply = s.reply_to.as_ref().is_some_and(|answer| self.replies.can_reply(&s.id, answer))
+                    && s.codex_turn.transcript_path().is_some() && self.replies.available();
                 s
             }).collect(),
             usage: if claude_on { self.usage.lock().unwrap().clone() } else { Usage::default() },
@@ -374,6 +406,14 @@ impl Core {
         }
         if name == "SessionEnd" {
             self.sessions.lock().unwrap().retain(|s| s.id != sid);
+            self.emit();
+            return None;
+        }
+
+        // Notifications are transient cards, not pending input and not new/empty sessions.
+        if name == "Notification" {
+            let notice = claude_notice(&self.sessions.lock().unwrap(), agent, ev);
+            if let Some(notice) = notice { self.finish("question", &notice, false); }
             self.emit();
             return None;
         }
@@ -503,29 +543,10 @@ impl Core {
                         finished = Some(("permission", s.clone()));
                     }
                 }
-                "Notification" => {
-                    let kind = ev["notification_type"].as_str().unwrap_or("");
-                    if QUESTION_NOTIFICATIONS.contains(&kind) && s.state != "question" {
-                        s.state = "question".into();
-                        s.detail = "Esperando você".into();
-                        s.question = clip(ev["message"].as_str().unwrap_or("Claude precisa de você."), 400);
-                        finished = Some(("question", s.clone()));
-                    }
-                }
                 "Stop" => {
                     let message = ev["last_assistant_message"].as_str().unwrap_or("").trim().to_string();
-                    let asks = message.lines().last().map_or(false, |l| l.trim_end().ends_with('?'));
-                    s.state = if asks { "question" } else { "done" }.into();
-                    s.ended_at = now;
-                    s.permission = None;
-                    s.suggestions.clear();
-                    for st in s.steps.iter_mut().filter(|st| st.state == "running") {
-                        st.state = "done".into();
-                    }
-                    s.last_message = clip(&message, 4000);
-                    s.detail = if asks { "Tem uma pergunta para você" } else { "Pronto" }.into();
-                    s.question = if asks { clip(&message, 400) } else { String::new() };
-                    finished = Some((if asks { "question" } else { "done" }, s.clone()));
+                    finish_claude(s, &message, now);
+                    finished = Some(("done", s.clone()));
                 }
                 "StopFailure" => {
                     s.state = "error".into();
@@ -711,17 +732,20 @@ impl Core {
     }
 
     /// Send user text to the verified Codex conversation, without creating a new writer.
-    pub fn send_reply(&self, sid: &str, id: &str, text: &str) -> Result<crate::codex_reply::Receipt, String> {
+    pub fn send_reply(&self, sid: &str, id: &str, answer: &str, text: &str) -> Result<crate::codex_reply::Receipt, String> {
         if !self.enabled("codex") { return Err("A conexão com o Codex está desligada.".into()); }
         let (receipt, job) = {
             let sessions = self.sessions.lock().unwrap();
             let session = sessions.iter().find(|s| s.id == sid && s.agent == "codex")
                 .ok_or("Esta conversa não está mais disponível na Ilha.")?;
+            if reply_target(session) != Some(answer) {
+                return Err("Esta resposta já mudou ou o Codex está trabalhando. Aguarde a próxima resposta.".into());
+            }
             let path = session.codex_turn.transcript_path().ok_or("Esta conversa não tem um destino verificado.")?;
             if !matches!(crate::codex_lifecycle::origin(&json!({"session_id":sid,"transcript_path":path})), crate::codex_lifecycle::Origin::Root(_)) {
                 return Err("Não consegui confirmar o destino desta conversa. Envie pelo Codex.".into());
             }
-            self.replies.prepare(sid, id, text, path)?
+            self.replies.prepare(sid, id, answer, text, path)?
         };
         let Some(job) = job else { return Ok(receipt) };
         self.emit();
@@ -1033,5 +1057,54 @@ mod tests {
         let input = json!({"path":"C:/projeto","option":true});
         let permission = codex_permission(&json!({"tool_name":"mcp__server__tool","tool_input":input}));
         assert_eq!(serde_json::from_str::<Value>(&permission.what).unwrap(), input);
+    }
+
+    #[test]
+    fn claude_completion_clears_pending_input_even_with_question_punctuation_or_no_answer() {
+        for message in ["Tarefa concluída.", "Tarefa concluída. Quer continuar?", ""] {
+            let mut s = Session { agent: "claude".into(), state: "question".into(), question: "Uma pergunta antiga".into(),
+                permission: Some(codex_permission(&json!({}))),
+                steps: vec![Step { state: "running".into(), ..Default::default() }], ..Default::default() };
+            finish_claude(&mut s, message, 123);
+            assert_eq!(s.state, "done");
+            assert_eq!(s.ended_at, 123);
+            assert!(s.question.is_empty()); assert!(s.permission.is_none());
+            assert_eq!(s.last_message, message);
+            assert_eq!(s.steps[0].state, "done");
+        }
+    }
+
+    #[test]
+    fn claude_notifications_do_not_reopen_completed_sessions_or_create_permanent_empty_cards() {
+        let sessions = vec![Session { id: "claude-chat".into(), agent: "claude".into(), state: "done".into(),
+            ended_at: 12, last_message: "Pronto".into(), ..Default::default() }];
+        let event = json!({"session_id":"claude-chat", "notification_type":"agent_needs_input", "message":"Aviso do Claude"});
+        let notice = claude_notice(&sessions, "claude", &event).unwrap();
+        assert_eq!(notice.question, "Aviso do Claude");
+        assert_eq!(sessions[0].state, "done"); assert!(sessions[0].question.is_empty());
+        assert_eq!(sessions[0].ended_at, 12);
+        let empty = Vec::new();
+        assert!(claude_notice(&empty, "claude", &event).is_some());
+        assert!(empty.is_empty());
+        assert!(claude_notice(&sessions, "claude", &json!({"notification_type":"other"})).is_none());
+    }
+
+    #[test]
+    fn replying_requires_a_completed_codex_answer_and_a_new_turn_provides_a_new_target() {
+        use crate::codex_lifecycle as life;
+        let path = std::env::temp_dir().join(format!("ilha-reply-target-{}.jsonl", uuid::Uuid::new_v4()));
+        let mut s = Session { agent: "codex".into(), ..Default::default() };
+        for (turn, at) in [("answer-1", 1000), ("answer-2", 3000)] {
+            life::apply(&mut s, &json!({"hook_event_name":"UserPromptSubmit", "turn_id":turn, "prompt":"Teste"}), at);
+            assert!(reply_target(&s).is_none());
+            std::fs::write(&path, format!("{}\n", json!({"type":"event_msg", "timestamp":chrono::DateTime::from_timestamp_millis(at + 1000).unwrap().to_rfc3339(),
+                "payload":{"type":"task_complete", "turn_id":turn, "last_agent_message":"Resposta do Codex"}}))).unwrap();
+            life::attach(&mut s, path.clone());
+            life::reconcile(&mut s, at + 1001);
+            assert_eq!(reply_target(&s), Some(turn));
+            let mut empty = s.clone(); empty.last_message.clear();
+            assert!(reply_target(&empty).is_none());
+        }
+        std::fs::remove_file(path).unwrap();
     }
 }

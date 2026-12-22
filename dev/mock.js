@@ -56,10 +56,14 @@
       SNAP.codex = { found: true, installed: true, seen: true };
       SNAP.agent_presence.codex = true;
       SNAP.sessions = [
-        session({ id: '10000000-0000-4000-8000-000000000001', agent: 'codex', project: 'island', can_reply: true, state: 'done', ended_at: now, detail: 'Pronto', last_message: '**Alterações concluídas.** Pode me enviar a próxima etapa por aqui.' }),
-        session({ id: '20000000-0000-4000-8000-000000000002', agent: 'codex', project: 'site', can_reply: true, state: 'running', detail: 'Lendo os componentes…' })
+        session({ id: '10000000-0000-4000-8000-000000000001', agent: 'codex', project: 'island', can_reply: true, reply_to: 'answer-1', state: 'done', ended_at: now, detail: 'Pronto', last_message: '**Alterações concluídas.** Pode me enviar a próxima etapa por aqui.' }),
+        session({ id: '20000000-0000-4000-8000-000000000002', agent: 'codex', project: 'site', can_reply: false, state: 'running', detail: 'Lendo os componentes…' })
       ];
       SNAP.reply_outbox = [];
+      break;
+    case 'claude-notice':
+      SNAP.cfg.auto_expand = true;
+      SNAP.sessions = [session({ state: 'done', ended_at: now, detail: 'Pronto', question: '', last_message: 'Concluído. Quer continuar?' })];
       break;
     case 'codex': SNAP.codex = { found: true, installed: false, seen: false }; break;
     case 'meeting': CAL.events = [meeting(4)]; break;
@@ -74,7 +78,10 @@
   window.__emit = (name, payload) => (handlers[name] || []).forEach(f => f({ payload }));
   const answers = {
     send_reply: a => {
-      const receipt = { id: a.messageId, session_id: a.sessionId, text: a.text, state: 'queued' };
+      const receipt = { id: a.messageId, session_id: a.sessionId, reply_to: a.replyTo, text: a.text, state: 'queued' };
+      const session = SNAP.sessions.find(s => s.id === a.sessionId);
+      if (!session || session.reply_to !== a.replyTo || !session.can_reply) throw new Error('Esta resposta já foi enviada ou mudou.');
+      session.can_reply = false;
       (SNAP.reply_outbox ||= []).push(receipt); window.__emit('state', SNAP);
       setTimeout(() => { receipt.state = 'received'; window.__emit('state', SNAP); }, 1200);
       return { ...receipt };
@@ -106,7 +113,7 @@
   // a scenario picker, outside the island
   const pick = document.createElement('select');
   pick.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:9;font:13px system-ui;padding:4px';
-  for (const s of ['calm', 'ai', 'reply', 'markdown', 'codex', 'usage', 'meeting', 'music', 'busy', 'notes']) pick.add(new Option(s, s, false, s === scenario));
+  for (const s of ['calm', 'ai', 'reply', 'claude-notice', 'markdown', 'codex', 'usage', 'meeting', 'music', 'busy', 'notes']) pick.add(new Option(s, s, false, s === scenario));
   pick.onchange = () => { const q = new URLSearchParams(location.search); q.set('s', pick.value); location.search = q; };
   document.body.appendChild(pick);
 
@@ -114,4 +121,5 @@
   for (const src of scripts) {
     await new Promise((done, fail) => { const el = document.createElement('script'); el.src = src; el.onload = done; el.onerror = () => fail(src); document.body.appendChild(el); });
   }
+  if (scenario === 'claude-notice') window.__emit('notice', { id: 'ai_done', title: 'Claude Code terminou', body: 'Concluído. Quer continuar?' });
 })().catch(e => console.error('mock:', e));

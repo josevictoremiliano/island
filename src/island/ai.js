@@ -34,7 +34,9 @@ function renderSessions() {
       body += `<ul class="steps">${s.steps.slice(-4).map(st => `<li class="${esc(st.state)}"><i></i><span>${esc(st.label)} ${esc(st.target)}</span></li>`).join('')}</ul>`;
     }
     if (finished && s.files.length) body += `<div class="files">${s.files.length} arquivo${s.files.length > 1 ? 's' : ''} alterado${s.files.length > 1 ? 's' : ''}: ${esc(s.files.slice(0, 4).join(', '))}${s.files.length > 4 ? '…' : ''}</div>`;
-    if (s.can_reply) body += `<div class="btns"><button type="button" class="btn" data-reply="${esc(s.id)}">Responder</button></div>`;
+    if (s.can_reply && typeof replyAllowed === 'function' && replyAllowed(s)) {
+      body += `<div class="btns"><button type="button" class="btn" data-reply="${esc(s.id)}" data-answer="${esc(s.reply_to)}">Responder</button></div>`;
+    }
     return `<div class="sess" style="--c:${c}">
       <div class="row"><i class="dot${s.state === 'question' ? ' pulse' : ''}" style="--c:${c}"></i><b>${esc(s.project || (s.agent === 'codex' ? 'Codex' : 'Claude Code'))}</b>
         ${s.agent === 'codex' ? '<span class="tag">Codex</span>' : ''}${s.model ? `<span class="tag">${esc(s.model)}</span>` : ''}${s.context != null ? `<span class="tag">contexto ${s.context}%</span>` : ''}

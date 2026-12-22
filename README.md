@@ -30,7 +30,7 @@ A partir daí a Ilha **se atualiza sozinha**: ela confere o GitHub, baixa a vers
 |---|---|
 | **IA ao vivo** | O que o Claude Code ou o Codex está fazendo agora: lendo, editando, rodando comandos. Cores para trabalhando, pergunta, pronto e erro |
 | **Permitir / Negar** | Pedidos do Claude Code e do Codex direto na ilha; Claude também oferece Sempre permitir e Aprovar plano |
-| **Responder ao Codex** | Escreva pela ilha e envie para a mesma conversa; mostra envio, fila e confirmação de recebimento. Requer Codex CLI atualizado |
+| **Responder ao Codex** | Uma resposta por mensagem concluída, na mesma conversa; o editor fecha após enviar e volta a ficar disponível na próxima resposta. Requer Codex CLI atualizado |
 | **Avisos** | Cartões embaixo da ilha ou notificação do Windows, por tipo: terminou, pergunta, erro, limite de 5h quase cheio, timer, agenda, bateria, atualização |
 | **Uso do plano** | Anel do limite de 5 horas e da semana (Claude pela status line, Codex pelos arquivos de sessão) |
 | **Música** | Qualquer player do Windows: capa, progresso, controles e letras sincronizadas |

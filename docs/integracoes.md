@@ -28,6 +28,8 @@ O `PermissionRequest` é o único gancho que **espera**: o servidor segura a res
 
 Se a Ilha estiver **fechada**, o gancho não tem quem responda; o Claude Code segue normalmente, mas pode mostrar um aviso. Por isso vale ligar *Iniciar com o Windows*.
 
+Avisos `Notification` do Claude são mostrados somente como cartões temporários, sem criar ou modificar perguntas pendentes nas sessões. `Stop` sempre conclui o cartão, mesmo se a resposta terminar em `?`; apenas pedidos explícitos de entrada ou permissão mantêm a expansão automática.
+
 ### Uso do plano (anéis)
 
 A status line só roda no **terminal**. Na aba Code do app Claude ela não roda; por isso existe a opção *Ler o uso pela sua conta* (`account_usage.rs`), que só funciona com o login do Claude Code do terminal (`claude` → `/login`).
@@ -44,11 +46,11 @@ Sem aspas, sem `&` e sem `@` no começo de uma palavra, porque versões antigas 
 
 ### Responder na mesma conversa
 
-Nos cartões do Codex com destino local verificado, **Responder** abre um editor estável com o projeto e os primeiros caracteres do UUID. Cada conversa mantém seu próprio rascunho. Atualizações de atividade não recriam a caixa de texto nem mudam seu destino. **Enviar** ou **Ctrl+Enter** envia; Enter normal cria uma linha, Esc fecha e preserva o texto.
+Nos cartões de respostas concluídas do Codex com destino local verificado, **Responder** abre um editor estável com o projeto e os primeiros caracteres do UUID. Cada resposta mantém seu próprio rascunho. Ao confirmar o envio, o editor fecha e o botão daquela resposta é removido; só uma nova resposta concluída habilita outro envio. Atualizações de atividade não recriam a caixa de texto nem mudam seu destino. **Enviar** ou **Ctrl+Enter** envia; Enter normal cria uma linha, Esc fecha e preserva o texto.
 
 O backend chama o executável nativo do Codex com `queue --thread <UUID> --message <texto>`, pelo [comando oficial](https://learn.chatgpt.com/docs/cli/reference#codex-queue). Usa argumentos separados, sem shell, e aceita até 8.000 unidades UTF-16. A Ilha resolve o executável do ambiente do Codex ou da instalação no PATH/npm. Não cria uma conversa, não usa `exec resume` e não tenta tomar o controle da sessão aberta. Requer uma versão do Codex CLI com suporte a `queue`.
 
-O UUID é validado contra a sessão acompanhada e o cabeçalho do mesmo arquivo local de transcrição. A resposta do CLI precisa confirmar esse destino. O recibo inicialmente mostra **Na fila**; **Recebida pela conversa** só aparece quando um novo registro `response_item/message` de papel `user` com o texto enviado é observado depois do envio nesse mesmo arquivo. Saídas de ferramentas, eventos legados `user_message` e cópias dentro de `item_completed` não contam como confirmações adicionais. Os recibos e rascunhos ficam só na memória da Ilha; o próprio Codex mantém a fila persistente. A leitura do registro local é uma interface interna: se o formato mudar, o recibo pode continuar na fila mesmo após consumo.
+O UUID é validado contra a sessão acompanhada e o cabeçalho do mesmo arquivo local de transcrição. O turno da resposta precisa coincidir com o cartão aberto, e o backend reserva cada resposta para um único envio. Tentativas repetidas com outro identificador de mensagem também são rejeitadas. Um erro confirmado antes de iniciar o CLI libera a tentativa; resultados incertos permanecem bloqueados para evitar duplicação. A resposta do CLI precisa confirmar esse destino. O recibo interno inicialmente registra **Na fila** e só marca **Recebida pela conversa** quando um novo registro `response_item/message` de papel `user` com o texto enviado é observado depois do envio nesse mesmo arquivo. Saídas de ferramentas, eventos legados `user_message` e cópias dentro de `item_completed` não contam como confirmações adicionais. Os recibos e rascunhos ficam só na memória da Ilha; o próprio Codex mantém a fila persistente. A leitura do registro local é uma interface interna: se o formato mudar, o recibo pode continuar na fila mesmo após consumo.
 
 Uma mensagem pode aguardar enquanto o Codex trabalha ou quando o processamento automático está pausado. A Ilha não inicia um segundo agente nem reativa uma conversa interrompida. **Perguntas de múltipla escolha e permissões pendentes precisam ser resolvidas no fluxo correspondente**; enviar texto à fila não responde a `request_user_input`. Em caso de expiração ou resultado incerto do CLI, o rascunho é mantido e a Ilha orienta conferir o Codex antes de reenviar. Não há repetição automática.
 

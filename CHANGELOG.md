@@ -2,6 +2,14 @@
 
 Todas as mudanças da Ilha. O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.3.1] - 2026-12-22
+
+### Corrigido
+
+- **Resposta enviada pela Ilha**: o editor fecha ao confirmar o envio, e cada resposta concluída do Codex aceita somente uma mensagem. O botão volta apenas para a próxima resposta; cliques antigos e tentativas repetidas também são rejeitados pelo backend.
+- **Avisos do Claude**: notificações permanecem em cartões temporários e não criam sessões vazias nem perguntas permanentes. Conclusões, mesmo terminadas em interrogação ou sem texto, não mantêm o painel aberto.
+- **Editor desatualizado**: trocar de turno fecha o campo antigo e não reaproveita seu rascunho como resposta a outra mensagem.
+
 ## [0.3.0] - 2026-12-22
 
 ### Adicionado

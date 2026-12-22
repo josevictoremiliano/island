@@ -246,10 +246,10 @@ fn decide(core: Shared, session_id: String, request_id: u64, behavior: String) -
 }
 
 #[tauri::command]
-async fn send_reply(window: WebviewWindow, core: Shared<'_>, session_id: String, message_id: String, text: String) -> Result<codex_reply::Receipt, String> {
+async fn send_reply(window: WebviewWindow, core: Shared<'_>, session_id: String, message_id: String, reply_to: String, text: String) -> Result<codex_reply::Receipt, String> {
     if window.label() != "island" { return Err("Envie a mensagem pela Ilha.".into()); }
     let core = core.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || core.send_reply(&session_id, &message_id, &text))
+    tauri::async_runtime::spawn_blocking(move || core.send_reply(&session_id, &message_id, &reply_to, &text))
         .await.map_err(|_| "Não consegui confirmar o envio. Confira a conversa no Codex.".to_string())?
 }
 

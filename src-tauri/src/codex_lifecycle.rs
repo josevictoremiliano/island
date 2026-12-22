@@ -19,6 +19,10 @@ pub struct Turn {
 }
 
 impl Turn {
+    pub fn completed_id(&self) -> Option<&str> {
+        (self.closed && !self.id.is_empty()).then_some(self.id.as_str())
+    }
+
     pub fn transcript_path(&self) -> Option<&Path> { self.transcript.as_deref() }
 
     pub fn active_id(&self) -> Option<&str> {
