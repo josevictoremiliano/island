@@ -1,14 +1,17 @@
 'use strict';
 // ---------- AI tab ----------
 function renderSessions() {
-  const list = S?.sessions || [];
+  const box = $('#aiSessions') || $('#tab-ai');
+  const priority = s => s.permission ? 2 : s.state === 'question' ? 1 : 0;
+  const list = [...(S?.sessions || [])].sort((a, b) => priority(b) - priority(a));
   if (!list.length) {
-    $('#tab-ai').innerHTML = (S?.claude.installed || S?.codex?.installed)
-      ? `<div class="empty"><b>Tudo calmo por aqui</b>Quando o Claude Code trabalhar, você acompanha aqui.</div>`
+    box.innerHTML = (S?.claude.installed || S?.codex?.installed)
+      ? `<div class="empty"><b>Tudo calmo por aqui</b>Quando sua IA trabalhar, você acompanha aqui.</div>`
       : `<div class="empty"><b>Conecte sua IA</b>Abra as configurações → Conexões e ligue o Claude Code ou o Codex.</div>`;
+    if (typeof renderReply === 'function') renderReply();
     return;
   }
-  $('#tab-ai').innerHTML = list.slice(0, 4).map(s => {
+  box.innerHTML = list.map(s => {
     const c = color(s.state), end = s.ended_at || Date.now();
     const finished = s.state === 'done' || s.state === 'error' || (s.state === 'question' && !s.permission && s.ended_at);
     let body = `<div class="detail">${esc(s.detail || '')}</div>`;
@@ -17,9 +20,9 @@ function renderSessions() {
       const p = s.permission;
       body += `<div class="perm"><div class="tool">${esc(p.tool)}</div>${p.what ? `<div class="what">${esc(p.what)}</div>` : ''}
         <div class="btns">
-          <button class="btn deny" data-decide="deny" data-id="${esc(s.id)}">Negar</button>
-          ${p.always ? `<button class="btn" data-decide="always" data-id="${esc(s.id)}">Sempre permitir</button>` : ''}
-          <button class="btn allow" data-decide="allow" data-id="${esc(s.id)}">${p.kind === 'plan' ? 'Aprovar plano' : 'Permitir'}</button>
+          <button class="btn deny" data-decide="deny" data-id="${esc(s.id)}" data-request="${esc(p.request_id)}">Negar</button>
+          ${p.always ? `<button class="btn" data-decide="always" data-id="${esc(s.id)}" data-request="${esc(p.request_id)}">Sempre permitir</button>` : ''}
+          <button class="btn allow" data-decide="allow" data-id="${esc(s.id)}" data-request="${esc(p.request_id)}">${p.kind === 'plan' ? 'Aprovar plano' : 'Permitir'}</button>
         </div></div>`;
       if (errors[s.id]) body += `<div class="err">${esc(errors[s.id])}</div>`;
     } else if (s.question && s.state === 'question') {
@@ -31,6 +34,7 @@ function renderSessions() {
       body += `<ul class="steps">${s.steps.slice(-4).map(st => `<li class="${esc(st.state)}"><i></i><span>${esc(st.label)} ${esc(st.target)}</span></li>`).join('')}</ul>`;
     }
     if (finished && s.files.length) body += `<div class="files">${s.files.length} arquivo${s.files.length > 1 ? 's' : ''} alterado${s.files.length > 1 ? 's' : ''}: ${esc(s.files.slice(0, 4).join(', '))}${s.files.length > 4 ? '…' : ''}</div>`;
+    if (s.can_reply) body += `<div class="btns"><button type="button" class="btn" data-reply="${esc(s.id)}">Responder</button></div>`;
     return `<div class="sess" style="--c:${c}">
       <div class="row"><i class="dot${s.state === 'question' ? ' pulse' : ''}" style="--c:${c}"></i><b>${esc(s.project || (s.agent === 'codex' ? 'Codex' : 'Claude Code'))}</b>
         ${s.agent === 'codex' ? '<span class="tag">Codex</span>' : ''}${s.model ? `<span class="tag">${esc(s.model)}</span>` : ''}${s.context != null ? `<span class="tag">contexto ${s.context}%</span>` : ''}
@@ -38,7 +42,7 @@ function renderSessions() {
         ${finished ? `<button class="x" data-dismiss="${esc(s.id)}" title="Dispensar">${ICON.x}</button>` : ''}
       </div>${body}</div>`;
   }).join('');
-  $('#tab-ai').querySelectorAll('.sess').forEach((card, i) => {
+  box.querySelectorAll('.sess').forEach((card, i) => {
     const session = list[i], message = card.querySelector('.msg');
     if (message) IlhaMarkdown.renderInto(message, session.ended_at && session.last_message
       ? session.last_message : session.question || session.last_message);
@@ -47,6 +51,7 @@ function renderSessions() {
       if (plan) IlhaMarkdown.renderInto(plan, session.permission.what);
     }
   });
+  if (typeof renderReply === 'function') renderReply();
 }
 
 const hasUsage = u => !!(u && (u.five_hour || u.seven_day));

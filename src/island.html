@@ -35,7 +35,18 @@
 
       <div class="guard" id="guard" hidden></div>
 
-      <section id="tab-ai" class="tab on"></section>
+      <section id="tab-ai" class="tab on">
+        <form id="aiReply" class="ai-reply" hidden>
+          <div class="reply-head"><label for="replyTarget">Responder na conversa</label><button type="button" id="replyClose" class="x" aria-label="Fechar resposta">×</button></div>
+          <select id="replyTarget" aria-label="Conversa de destino"></select>
+          <textarea id="replyText" maxlength="8000" rows="3" aria-label="Mensagem para o Codex" aria-describedby="replyHint replyStatus" placeholder="Escreva para esta conversa…" spellcheck="true"></textarea>
+          <div id="replyHint" class="hint">A mensagem entra na fila desta conversa no Codex.</div>
+          <div class="reply-foot"><span id="replyCount">0 / 8000</span><button type="submit" id="replySend" class="btn allow">Enviar</button></div>
+          <div id="replyStatus" class="hint" role="status" aria-live="polite"></div>
+          <div id="replyHistory" class="reply-history"></div>
+        </form>
+        <div id="aiSessions"></div>
+      </section>
 
       <section id="tab-music" class="tab">
         <div class="player" id="player">
@@ -114,6 +125,7 @@
   <script src="vendor/marked.js"></script>
   <script src="markdown.js"></script>
   <script src="island/ai.js"></script>
+  <script src="island/reply.js"></script>
   <script src="island/music.js"></script>
   <script src="island/tray.js"></script>
   <script src="island/calendar.js"></script>

@@ -39,7 +39,7 @@
   switch (scenario) {
     case 'ai':
       SNAP.sessions = [
-        session({ state: 'question', detail: 'Quer sua permissão', permission: { kind: 'tool', tool: 'Rodando cargo test', what: 'cargo test --all', always: true } }),
+        session({ state: 'question', detail: 'Quer sua permissão', permission: { request_id: 1, kind: 'tool', tool: 'Rodando cargo test', what: 'cargo test --all', always: true } }),
         session({ project: 'site', detail: 'Editando checkout.tsx', steps: [{ id: '1', label: 'Editando', target: 'checkout.tsx', state: 'running' }] })
       ];
       break;
@@ -51,6 +51,15 @@
     case 'markdown':
       SNAP.codex = { found: true, installed: true, seen: false };
       SNAP.sessions = [session({ agent: 'codex', project: 'island', state: 'question', detail: 'Tem uma pergunta para você', ended_at: now, question: '**Resumo cortado', last_message: '# Resultado\n\n**O que mudou:**\n- **Editor colaborativo:** presença em tempo real.\n- Arquivo `use-collab.ts` atualizado.\n\n```js\nconst pronto = true;\n```\n\nContinuar com a próxima etapa?' })];
+      break;
+    case 'reply':
+      SNAP.codex = { found: true, installed: true, seen: true };
+      SNAP.agent_presence.codex = true;
+      SNAP.sessions = [
+        session({ id: '10000000-0000-4000-8000-000000000001', agent: 'codex', project: 'island', can_reply: true, state: 'done', ended_at: now, detail: 'Pronto', last_message: '**Alterações concluídas.** Pode me enviar a próxima etapa por aqui.' }),
+        session({ id: '20000000-0000-4000-8000-000000000002', agent: 'codex', project: 'site', can_reply: true, state: 'running', detail: 'Lendo os componentes…' })
+      ];
+      SNAP.reply_outbox = [];
       break;
     case 'codex': SNAP.codex = { found: true, installed: false, seen: false }; break;
     case 'meeting': CAL.events = [meeting(4)]; break;
@@ -64,6 +73,12 @@
   const handlers = {};
   window.__emit = (name, payload) => (handlers[name] || []).forEach(f => f({ payload }));
   const answers = {
+    send_reply: a => {
+      const receipt = { id: a.messageId, session_id: a.sessionId, text: a.text, state: 'queued' };
+      (SNAP.reply_outbox ||= []).push(receipt); window.__emit('state', SNAP);
+      setTimeout(() => { receipt.state = 'received'; window.__emit('state', SNAP); }, 1200);
+      return { ...receipt };
+    },
     get_state: () => SNAP, get_media: () => MEDIA, get_calendar: () => CAL, get_sys: () => ({ cpu: 7, ram: 45, battery: 82, charging: true }),
     get_net: () => ({ online: true, wired: false, wifi: true, network: 'Casa', bluetooth: true, devices: [] }),
     get_weather: () => ({ city: 'São Paulo', temp: 24.6, code: 2, day: true, max: 28, min: 19 }),
@@ -91,7 +106,7 @@
   // a scenario picker, outside the island
   const pick = document.createElement('select');
   pick.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:9;font:13px system-ui;padding:4px';
-  for (const s of ['calm', 'ai', 'markdown', 'codex', 'usage', 'meeting', 'music', 'busy', 'notes']) pick.add(new Option(s, s, false, s === scenario));
+  for (const s of ['calm', 'ai', 'reply', 'markdown', 'codex', 'usage', 'meeting', 'music', 'busy', 'notes']) pick.add(new Option(s, s, false, s === scenario));
   pick.onchange = () => { const q = new URLSearchParams(location.search); q.set('s', pick.value); location.search = q; };
   document.body.appendChild(pick);
 

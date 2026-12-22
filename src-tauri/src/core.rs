@@ -2,7 +2,6 @@
 use chrono::{Local, TimeZone};
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
@@ -16,6 +15,32 @@ const MAX_SESSIONS: usize = 8;
 const MAX_STEPS: usize = 40;
 const MAX_HISTORY: usize = 300;
 const QUESTION_NOTIFICATIONS: [&str; 3] = ["elicitation_dialog", "elicitation_url_dialog", "agent_needs_input"];
+
+// Keep every pending question/approval, even when the usual recent-session limit is full.
+fn trim_sessions(list: &mut Vec<Session>) {
+    list.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+    let mut recent = 0;
+    list.retain(|s| {
+        recent += 1;
+        recent <= MAX_SESSIONS || s.permission.is_some() || s.state == "question"
+    });
+}
+
+fn codex_permission(ev: &Value) -> Permission {
+    let (label, target) = crate::codex_activity::describe(ev);
+    let input = &ev["tool_input"];
+    // The approval must show the complete command/patch, not just an activity summary.
+    let mut what = input["command"].as_str().or(input["cmd"].as_str())
+        .map(str::to_string).unwrap_or_else(|| serde_json::to_string_pretty(input).unwrap_or_default());
+    if let Some(reason) = input["description"].as_str().filter(|s| !s.is_empty()) {
+        what = format!("{reason}\n\n{what}");
+    }
+    Permission {
+        request_id: 0, kind: "tool".into(),
+        tool: if target.is_empty() { label } else { format!("{label} {target}") },
+        what, always: false,
+    }
+}
 
 pub fn now() -> i64 {
     chrono::Utc::now().timestamp_millis()
@@ -46,6 +71,7 @@ pub struct Step {
 
 #[derive(Serialize, Clone)]
 pub struct Permission {
+    pub request_id: u64,
     pub kind: String,
     pub tool: String,
     pub what: String,
@@ -74,6 +100,7 @@ pub struct Session {
     pub updated_at: i64,
     pub model: String,
     pub context: Option<i64>,
+    pub can_reply: bool,
     #[serde(skip)]
     pub codex_turn: crate::codex_lifecycle::Turn,
 }
@@ -120,6 +147,7 @@ pub struct ClaudeInfo {
 
 #[derive(Serialize, Clone)]
 pub struct Snapshot {
+    pub reply_outbox: Vec<crate::codex_reply::Receipt>,
     pub sessions: Vec<Session>,
     pub usage: Usage,
     pub codex_usage: Usage,
@@ -144,13 +172,13 @@ pub struct Rect {
 }
 
 pub struct Core {
+    replies: crate::codex_reply::Replies,
     pub app: AppHandle,
     pub token: String,
     data: PathBuf,
     cfg: Mutex<Config>,
     sessions: Mutex<Vec<Session>>,
-    waiting: Mutex<HashMap<String, (u64, oneshot::Sender<Value>)>>,
-    next_request: Mutex<u64>,
+    waiting: Mutex<crate::permissions::Permissions>,
     history: Mutex<Vec<HistoryItem>>,
     usage: Mutex<Usage>,
     codex_usage: Mutex<Usage>,
@@ -188,13 +216,13 @@ impl Core {
             .unwrap_or_default();
         (
             Self {
+                replies: crate::codex_reply::Replies::new(),
                 app,
                 token,
                 data,
                 cfg: Mutex::new(cfg),
                 sessions: Mutex::new(Vec::new()),
-                waiting: Mutex::new(HashMap::new()),
-                next_request: Mutex::new(1),
+                waiting: Mutex::new(crate::permissions::Permissions::default()),
                 history: Mutex::new(history),
                 usage: Mutex::new(usage),
                 codex_usage: Mutex::new(Usage::default()),
@@ -250,7 +278,11 @@ impl Core {
         let history = self.history.lock().unwrap();
         let (claude_on, codex_on) = (self.enabled("claude"), self.enabled("codex"));
         Snapshot {
-            sessions: self.sessions.lock().unwrap().iter().filter(|s| self.enabled(&s.agent)).cloned().collect(),
+            reply_outbox: self.replies.snapshot(),
+            sessions: self.sessions.lock().unwrap().iter().filter(|s| self.enabled(&s.agent)).cloned().map(|mut s| {
+                s.can_reply = s.agent == "codex" && s.codex_turn.transcript_path().is_some() && self.replies.available();
+                s
+            }).collect(),
             usage: if claude_on { self.usage.lock().unwrap().clone() } else { Usage::default() },
             codex_usage: if codex_on { self.codex_usage.lock().unwrap().clone() } else { Usage::default() },
             agent_presence: *self.agent_presence.lock().unwrap(),
@@ -327,8 +359,7 @@ impl Core {
     /// Handles one hook event. For a permission request it returns a receiver that gets the island's decision.
     pub fn on_hook(&self, agent: &str, ev: &Value) -> Option<(String, u64, oneshot::Receiver<Value>)> {
         if agent == "codex" {
-            self.on_codex_hook(ev);
-            return None;
+            return self.on_codex_hook(ev);
         }
         let name = ev["hook_event_name"].as_str().unwrap_or("");
         let sid = ev["session_id"].as_str().unwrap_or("").to_string();
@@ -339,7 +370,7 @@ impl Core {
         let now = now();
         // any later event means an open permission question was answered elsewhere (e.g. in the terminal)
         if !matches!(name, "PermissionRequest" | "Notification" | "PreToolUse") {
-            self.waiting.lock().unwrap().remove(&sid);
+            self.waiting.lock().unwrap().clear(agent, &sid);
         }
         if name == "SessionEnd" {
             self.sessions.lock().unwrap().retain(|s| s.id != sid);
@@ -456,19 +487,18 @@ impl Core {
                             .unwrap_or_default();
                         let (label, target) = Self::describe(ev);
                         let plan = tool == "ExitPlanMode";
-                        s.permission = Some(Permission {
+                        let permission = Permission {
+                            request_id: 0,
                             kind: if plan { "plan" } else { "tool" }.into(),
                             tool: if plan { "Plano pronto para aprovar".into() } else if target.is_empty() { label } else { format!("{label} {target}") },
                             what: if plan { clip(ev["tool_input"]["plan"].as_str().unwrap_or(""), 1500) } else { Self::permission_detail(ev) },
                             always: !s.suggestions.is_empty(),
-                        });
+                        };
                         s.state = "question".into();
                         s.detail = "Quer sua permissão".into();
-                        let mut next = self.next_request.lock().unwrap();
-                        let req = *next;
-                        *next += 1;
-                        let (tx, rx) = oneshot::channel();
-                        self.waiting.lock().unwrap().insert(sid.clone(), (req, tx));
+                        let mut waiting = self.waiting.lock().unwrap();
+                        let (req, rx) = waiting.push(s, ev, permission);
+                        waiting.sync(s);
                         result = Some((sid.clone(), req, rx));
                         finished = Some(("permission", s.clone()));
                     }
@@ -506,8 +536,7 @@ impl Core {
                 }
                 _ => {}
             }
-            list.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
-            list.truncate(MAX_SESSIONS);
+            trim_sessions(&mut list);
         }
         if let Some((kind, s)) = finished {
             self.finish(kind, &s, name == "Stop" || name == "StopFailure");
@@ -516,67 +545,80 @@ impl Core {
         result
     }
 
-    fn on_codex_hook(&self, ev: &Value) {
+    fn on_codex_hook(&self, ev: &Value) -> Option<(String, u64, oneshot::Receiver<Value>)> {
         use crate::codex_lifecycle::{self as lifecycle, Effect, Origin};
-        if !self.enabled("codex") || lifecycle::is_child_event(ev) { return; }
-        let Some(sid) = ev["session_id"].as_str().filter(|s| !s.is_empty()) else { return };
+        if !self.enabled("codex") || lifecycle::is_child_event(ev) { return None; }
+        let sid = ev["session_id"].as_str().filter(|s| !s.is_empty())?;
         let origin = lifecycle::origin(ev);
-        if matches!(origin, Origin::Background) { return; }
+        if matches!(origin, Origin::Background) { return None; }
         let name = ev["hook_event_name"].as_str().unwrap_or("");
         let at = now();
         let mut notices = Vec::new();
+        let mut result = None;
         let changed;
         {
             let mut list = self.sessions.lock().unwrap();
             if name == "SessionEnd" {
                 list.retain(|s| s.agent != "codex" || s.id != sid);
+                self.waiting.lock().unwrap().clear("codex", sid);
                 drop(list);
                 self.emit();
-                return;
+                return None;
             }
             let index = match list.iter().position(|s| s.agent == "codex" && s.id == sid) {
                 Some(i) => i,
                 None if matches!(origin, Origin::Root(_))
                     && ev["turn_id"].as_str().is_some_and(|id| !id.is_empty())
-                    && matches!(name, "UserPromptSubmit" | "PreToolUse") => {
+                    && matches!(name, "UserPromptSubmit" | "PreToolUse" | "PermissionRequest") => {
                     list.push(Session { id: sid.into(), agent: "codex".into(), state: "idle".into(), ..Default::default() });
                     list.len() - 1
                 }
-                _ => return, // An isolated Stop must never announce an old task.
+                _ => return None, // An isolated Stop must never announce an old task.
             };
             let session = &mut list[index];
             if let Origin::Root(path) = origin { lifecycle::attach(session, path); }
             let before = lifecycle::reconcile(session, at);
             if before == Effect::Done { notices.push(("done", session.clone(), true)); }
             let effect = lifecycle::apply(session, ev, at);
+            let mut waiting = self.waiting.lock().unwrap();
             if effect != Effect::Ignored {
                 if let Some(cwd) = ev["cwd"].as_str() {
                     session.cwd = cwd.into();
                     session.project = file_name(cwd);
                 }
                 if effect == Effect::Question { notices.push(("question", session.clone(), false)); }
+                if matches!(name, "Stop" | "Interrupt") { waiting.clear("codex", sid); }
+                if name == "PostToolUse" { waiting.tool_finished(session, ev); }
+                if name == "PermissionRequest" {
+                    session.suggestions.clear();
+                    let (req, rx) = waiting.push(session, ev, codex_permission(ev));
+                    result = Some((sid.into(), req, rx));
+                }
             }
-            changed = before != Effect::Ignored || effect != Effect::Ignored;
-            list.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
-            list.truncate(MAX_SESSIONS);
+            let permission_changed = waiting.sync(session);
+            if result.is_some() { notices.push(("permission", session.clone(), false)); }
+            changed = before != Effect::Ignored || effect != Effect::Ignored || permission_changed;
+            trim_sessions(&mut list);
         }
         if changed {
             *self.codex_seen.lock().unwrap() = true;
             for (kind, session, ended) in notices { self.finish(kind, &session, ended); }
             self.emit();
         }
+        result
     }
 
     pub fn reconcile_codex(&self) {
         use crate::codex_lifecycle::{self as lifecycle, Effect};
         if !self.enabled("codex") { return; }
         let mut notices = Vec::new();
-        let mut changed = false;
+        let mut changed = self.replies.refresh();
         {
             let mut list = self.sessions.lock().unwrap();
             for session in list.iter_mut().filter(|s| s.agent == "codex") {
                 let effect = lifecycle::reconcile(session, now());
                 changed |= effect != Effect::Ignored;
+                changed |= self.waiting.lock().unwrap().sync(session);
                 if effect == Effect::Done { notices.push(session.clone()); }
             }
         }
@@ -668,48 +710,52 @@ impl Core {
         self.notice("limit", &format!("Você usou {}% do limite de 5h do {who}", l.used), &body);
     }
 
+    /// Send user text to the verified Codex conversation, without creating a new writer.
+    pub fn send_reply(&self, sid: &str, id: &str, text: &str) -> Result<crate::codex_reply::Receipt, String> {
+        if !self.enabled("codex") { return Err("A conexão com o Codex está desligada.".into()); }
+        let (receipt, job) = {
+            let sessions = self.sessions.lock().unwrap();
+            let session = sessions.iter().find(|s| s.id == sid && s.agent == "codex")
+                .ok_or("Esta conversa não está mais disponível na Ilha.")?;
+            let path = session.codex_turn.transcript_path().ok_or("Esta conversa não tem um destino verificado.")?;
+            if !matches!(crate::codex_lifecycle::origin(&json!({"session_id":sid,"transcript_path":path})), crate::codex_lifecycle::Origin::Root(_)) {
+                return Err("Não consegui confirmar o destino desta conversa. Envie pelo Codex.".into());
+            }
+            self.replies.prepare(sid, id, text, path)?
+        };
+        let Some(job) = job else { return Ok(receipt) };
+        self.emit();
+        let receipt = self.replies.send(job);
+        self.emit();
+        Ok(receipt)
+    }
+
     /// The island answered a permission request.
-    pub fn decide(&self, sid: &str, behavior: &str) -> Result<(), String> {
-        let entry = self.waiting.lock().unwrap().remove(sid);
-        let suggestions = {
+    pub fn decide(&self, sid: &str, request: u64, behavior: &str) -> Result<(), String> {
+        let result = {
             let mut list = self.sessions.lock().unwrap();
-            let s = list.iter_mut().find(|s| s.id == sid);
-            let suggestions = s.as_ref().map(|s| s.suggestions.clone()).unwrap_or_default();
-            if let Some(s) = s {
-                s.permission = None;
-                s.suggestions.clear();
-                s.state = "running".into();
+            let s = list.iter_mut().find(|s| s.id == sid && s.permission.as_ref().is_some_and(|p| p.request_id == request))
+                .ok_or("Este pedido já mudou ou encerrou. Confira a IA.")?;
+            let mut waiting = self.waiting.lock().unwrap();
+            let result = waiting.decide(sid, request, behavior);
+            waiting.sync(s);
+            if result.is_ok() && s.permission.is_none() && s.state == "running" {
                 s.detail = if behavior == "deny" { "Negado. Continuando…" } else { "Permitido. Continuando…" }.into();
             }
-            suggestions
-        };
-        let decision = match behavior {
-            "allow" => json!({ "behavior": "allow" }),
-            "always" => json!({ "behavior": "allow", "updatedPermissions": suggestions }),
-            _ => json!({ "behavior": "deny", "message": "O usuário negou pela Ilha." }),
+            result
         };
         self.emit();
-        match entry.map(|(_, tx)| tx.send(decision)) {
-            Some(Ok(())) => Ok(()),
-            _ => Err("O Claude Code não está mais esperando. Responda no terminal.".into()),
-        }
+        result
     }
 
     /// A permission request ended without an island answer (timeout, or answered in the terminal).
     pub fn cancel_permission(&self, sid: &str, req: u64) {
+        let mut list = self.sessions.lock().unwrap();
         let mut waiting = self.waiting.lock().unwrap();
-        if waiting.get(sid).map(|(r, _)| *r) != Some(req) {
-            return;
-        }
-        waiting.remove(sid);
+        if !waiting.cancel(sid, req) { return; }
+        for s in list.iter_mut().filter(|s| s.id == sid) { waiting.sync(s); }
         drop(waiting);
-        if let Some(s) = self.sessions.lock().unwrap().iter_mut().find(|s| s.id == sid) {
-            if s.permission.is_some() {
-                s.permission = None;
-                s.state = "running".into();
-                s.detail = "Respondido no terminal".into();
-            }
-        }
+        drop(list);
         self.emit();
     }
 
@@ -937,7 +983,7 @@ impl Core {
         sessions.retain(|s| {
             let keep = s.agent != agent;
             if !keep {
-                waiting.remove(&s.id);
+                waiting.clear(agent, &s.id);
             }
             keep
         });
@@ -955,5 +1001,37 @@ impl Core {
 
     pub fn notify(&self, title: &str, body: &str) {
         let _ = self.app.notification().builder().title(title).body(body).show();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recent_session_limit_never_evicts_an_older_approval_or_question() {
+        let mut list: Vec<_> = (1..=12).map(|at| Session {
+            id: at.to_string(), state: "running".into(), updated_at: at, ..Default::default()
+        }).collect();
+        list[0].permission = Some(codex_permission(&json!({"tool_name":"Bash","tool_input":{"command":"npm test"}})));
+        list[1].state = "question".into();
+        trim_sessions(&mut list);
+        assert_eq!(list.len(), MAX_SESSIONS + 2);
+        assert!(list.iter().any(|s| s.id == "1" && s.permission.is_some()));
+        assert!(list.iter().any(|s| s.id == "2" && s.state == "question"));
+        assert!(!list.iter().any(|s| s.id == "3" || s.id == "4"));
+    }
+
+    #[test]
+    fn codex_approvals_display_full_commands_patches_and_reasons() {
+        let command = format!("echo {} ; final-command", "x".repeat(1200));
+        for tool in ["Bash", "apply_patch", "functions.exec_command"] {
+            let permission = codex_permission(&json!({"tool_name":tool,"tool_input":{"command":command,"description":"Motivo da ação"}}));
+            assert_eq!(permission.what, format!("Motivo da ação\n\n{command}"));
+            assert!(!permission.always);
+        }
+        let input = json!({"path":"C:/projeto","option":true});
+        let permission = codex_permission(&json!({"tool_name":"mcp__server__tool","tool_input":input}));
+        assert_eq!(serde_json::from_str::<Value>(&permission.what).unwrap(), input);
     }
 }

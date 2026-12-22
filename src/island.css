@@ -1,4 +1,5 @@
 :root {
+  --island-scale: 1;
   interpolate-size: allow-keywords;
   --glow: transparent;
   --busy: #ff9f43;
@@ -47,6 +48,8 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 /* size */
 html[data-size="compact"] #notch, html[data-size="compact"] #notices { zoom: .88; }
 html[data-size="large"] #notch, html[data-size="large"] #notices { zoom: 1.14; }
+html[data-size="compact"] { --island-scale: .88; }
+html[data-size="large"] { --island-scale: 1.14; }
 /* floating: just below the top edge, rounded all around (like on an iPhone): no ears */
 html[data-style="floating"] #notch { top: 8px; }
 html[data-style="floating"] #notch::before, html[data-style="floating"] #notch::after { display: none; }
@@ -125,7 +128,9 @@ html[data-material] #island.tucked { background: transparent; box-shadow: none; 
 .chip { font-size: 11.5px; color: #c9c9cf; font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 5px; }
 
 /* ---------- panel ---------- */
-#panel { padding: 12px 16px 14px; }
+#panel { padding: 12px 16px 14px; display: flex; flex-direction: column; max-height: calc((100vh - 20px) / var(--island-scale)); }
+#panel > * { flex-shrink: 0; }
+#panel > .tab.on { flex-shrink: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 #panel > * { animation: fadein .35s ease both; }
 @keyframes fadein { from { opacity: 0; translate: 0 -4px; } }
 /* the tabs sit in the middle whatever is left and right of them (the two sides get the same width) */
@@ -150,6 +155,20 @@ html[data-material] #island.tucked { background: transparent; box-shadow: none; 
 .tab.on { display: block; }
 
 /* sessions */
+.ai-reply { padding: 12px; margin-bottom: 10px; border: 1px solid #383842; border-radius: 12px; background: #151519; }
+.ai-reply[hidden] { display: none; }
+.reply-head, .reply-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.reply-head label { font-weight: 600; }
+.reply-head .x { padding: 2px 8px; border-radius: 6px; font-size: 19px; }
+.ai-reply select, .ai-reply textarea { display: block; width: 100%; background: #222228; border: 1px solid #41414c; border-radius: 7px; color: #f0f0f4; margin: 8px 0; padding: 8px; font: inherit; }
+.ai-reply textarea { resize: vertical; min-height: 70px; max-height: 180px; }
+.ai-reply select:focus-visible, .ai-reply textarea:focus-visible, .ai-reply button:focus-visible { outline: 2px solid var(--question); outline-offset: 2px; }
+.reply-foot { margin-top: 8px; }
+.reply-foot span, .reply-sent span { color: #b2b2bd; font-size: 11px; }
+.ai-reply button:disabled { opacity: .5; cursor: default; }
+.reply-history { max-height: 120px; overflow: auto; }
+.reply-sent { padding: 8px 0; border-top: 1px solid #30303a; margin-top: 8px; }
+.reply-sent div { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 60px; overflow: auto; }
 .empty { color: #8d8d96; padding: 14px 4px 10px; text-align: center; }
 .empty b { color: #e6e6ea; display: block; margin-bottom: 2px; font-weight: 600; }
 .sess {

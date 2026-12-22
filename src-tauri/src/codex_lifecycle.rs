@@ -18,6 +18,14 @@ pub struct Turn {
     pending_stop: Option<i64>,
 }
 
+impl Turn {
+    pub fn transcript_path(&self) -> Option<&Path> { self.transcript.as_deref() }
+
+    pub fn active_id(&self) -> Option<&str> {
+        (!self.closed && !self.id.is_empty()).then_some(self.id.as_str())
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effect { Ignored, Changed, Question, Done }
 
@@ -135,7 +143,7 @@ pub fn apply(s: &mut Session, ev: &Value, at: i64) -> Effect {
             begin(s, id, at, ev["prompt"].as_str());
         }
     } else {
-        if s.codex_turn.id.is_empty() && event == "PreToolUse" {
+        if s.codex_turn.id.is_empty() && matches!(event, "PreToolUse" | "PermissionRequest") {
             // Reconnect mid-task: show activity, but never announce a historical completion.
             begin(s, id, at, None);
         }

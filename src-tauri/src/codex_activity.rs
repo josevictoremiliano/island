@@ -121,8 +121,8 @@ pub fn pre(s: &mut Session, ev: &Value) {
     if s.steps.len() > 40 { s.steps.remove(0); }
 }
 
-/// PermissionRequest also runs for automatic approval checks. It is not evidence
-/// that Codex is asking the user a question, so it must not trigger a notice.
+/// The transport opens an approval card after this lifecycle transition.
+/// Keep an existing user question intact; an approval is not question text.
 pub fn permission_request(s: &mut Session) {
     s.permission = None;
     s.suggestions.clear();
@@ -212,7 +212,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn automatic_permission_checks_are_activity_and_real_questions_still_wait() {
+    fn permission_activity_does_not_invent_question_text_or_clear_a_real_question() {
         let mut s = Session::default();
         let command = json!({"tool_name":"Bash","tool_use_id":"c","tool_input":{"command":"npm test"}});
         pre(&mut s, &command);

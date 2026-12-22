@@ -148,7 +148,7 @@ function connectPage() {
   if (!x.found) codexStatus = '<span class="warn">Codex não encontrado neste PC.</span>';
   else if (!x.installed) codexStatus = '<span>Acompanha o OpenAI Codex (app, terminal ou VS Code) enquanto ele programa.</span>';
   else if (!x.seen) codexStatus = '<span class="warn">Configurado, aguardando atividade. Confira abaixo como autorizar os hooks no Codex.</span>';
-  else codexStatus = '<span class="ok">Conectado e recebendo eventos. Permissões são respondidas no próprio Codex.</span>';
+  else codexStatus = '<span class="ok">Conectado e recebendo eventos. Permita ou negue ações pela Ilha.</span>';
   let h = `<p class="lead">Ligue o que você usa. A ilha cuida do resto: sem janelas para escolher, sem código.</p>`;
   h += `<div class="label">IA de código</div><div class="card list">
     <div class="item"><div class="ic">${ICON.bot}</div><div class="tx"><b>Claude Code</b>${status}</div>${sw('swClaude', c.installed, !c.found && !c.installed)}</div>
@@ -164,6 +164,8 @@ function connectPage() {
     </ol>
     <p>No terminal, digite <code>/hooks</code> para revisar e confiar nos hooks da Ilha.</p>
     <p>Hooks novos ou alterados precisam de uma nova autorização. Enquanto estiverem sem confiança, o Codex não envia atividade à Ilha.</p>
+    <p>Para habilitar permissões após atualizar a Ilha, desligue e ligue a conexão e autorize os hooks novamente. A Ilha oferece <strong>Permitir</strong> e <strong>Negar</strong>.</p>
+    <p>Com o Codex CLI atualizado instalado, o botão <strong>Responder</strong> envia texto para a mesma conversa. A mensagem entra na fila do Codex; perguntas de múltipla escolha ainda são respondidas no aplicativo.</p>
   </section>`;
   const acc = S.cfg.usage_from_account;
   const accStatus = !acc
@@ -289,7 +291,7 @@ function updateBlock() {
 
 // every kind of notice: where it shows is your choice (a card under the island, Windows' own, or off)
 const NOTICES = [
-  { g: 'IA', id: 'ai_permission', t: 'Pedido de permissão', d: 'O Claude Code quer rodar algo e espera por você', ex: ['Claude Code quer permissão', 'island: Rodando npm test'] },
+  { g: 'IA', id: 'ai_permission', t: 'Pedido de permissão', d: 'O Claude Code ou o Codex quer rodar algo e espera por você', ex: ['Codex quer permissão', 'island: Rodando npm test'] },
   { g: 'IA', id: 'ai_question', t: 'Pergunta da IA', d: 'A IA não continua sem uma resposta sua', ex: ['Claude Code tem uma pergunta', 'island: Qual arquivo devo mudar?'] },
   { g: 'IA', id: 'ai_done', t: 'IA terminou', d: 'Uma tarefa foi concluída', ex: ['Claude Code terminou', 'island: corrigi o total do carrinho'] },
   { g: 'IA', id: 'ai_error', t: 'IA com erro', d: 'Uma tarefa falhou', ex: ['Claude Code: erro', 'island: npm test falhou'] },
@@ -319,7 +321,7 @@ function notifyPage() {
     <div class="field"><div class="tx"><b>Sons de semáforo</b><span>Ding ao terminar, pling para pergunta, tom grave para erro.</span></div>${sw('sound', c.sound)}</div>
     <div class="field"><div class="tx"><b>Pacote de sons</b><span>Como soam esses sons (clique para ouvir)</span></div>
       <div class="seg">${[['classic', 'Clássico'], ['8bit', '8-bit'], ['soft', 'Suave'], ['bells', 'Sinos']].map(([v, l]) => `<button data-pack="${v}" class="${(c.sound_pack || 'classic') === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
-    <div class="field"><div class="tx"><b>Abrir a ilha sozinha</b><span>Quando o Claude Code pede permissão, a ilha se abre com os botões.</span></div>${sw('auto_expand', c.auto_expand)}</div>
+    <div class="field"><div class="tx"><b>Abrir a ilha sozinha</b><span>Quando o Claude Code ou o Codex pede permissão ou faz uma pergunta, a ilha se abre.</span></div>${sw('auto_expand', c.auto_expand)}</div>
     <div class="field"><div class="tx"><b>Avisar do limite em</b><span>Uso do limite de 5 horas do Claude ou do Codex.</span></div>
       <div class="seg">${[[70, '70%'], [80, '80%'], [90, '90%'], [0, 'Nunca']].map(([v, l]) => `<button data-limit="${v}" class="${(c.limit_warn ?? 80) === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
   </div>${rows}`;

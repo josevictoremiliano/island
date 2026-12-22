@@ -15,6 +15,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Frontend tests
+        run: |
+          npm ci
+          npm test
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy

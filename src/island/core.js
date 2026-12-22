@@ -28,6 +28,7 @@ let armed = false;     // you meant to open it (rested the mouse on it, or click
 let intentTimer = 0;
 const HOVER_DELAY = 380;
 let pinned = false;
+let replyEditing = false;
 let tab = 'ai';
 let collapseTimer = 0;
 let testUntil = 0;
@@ -83,7 +84,7 @@ function focusSession() {
 }
 // album art comes from whatever app is playing: only a real image data URL may reach a style attribute
 const cleanMedia = m => m && { ...m, art: /^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+$/i.test(m.art || '') ? m.art : '' };
-const needsYou = () => (S?.sessions || []).some(s => s.permission);
+const needsYou = () => (S?.sessions || []).some(s => s.permission || s.state === 'question');
 
 
 // ---------- toast ----------

@@ -109,6 +109,11 @@ pub fn remember_foreground() {
     BEFORE.store(hwnd.0 as isize, Ordering::SeqCst);
 }
 
+pub fn remember_foreground_unless(excluded: isize) {
+    let hwnd = unsafe { GetForegroundWindow() };
+    if hwnd.0 as isize != excluded { BEFORE.store(hwnd.0 as isize, Ordering::SeqCst); }
+}
+
 pub fn restore_foreground() {
     let hwnd = BEFORE.swap(0, Ordering::SeqCst);
     if hwnd != 0 {

@@ -2,6 +2,19 @@
 
 Todas as mudanças da Ilha. O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.3.0] - 2026-12-22
+
+### Adicionado
+
+- **Responder ao Codex pela Ilha**: campo de texto por conversa, envio pelo UUID existente com `codex queue`, rascunhos separados e preservados durante atualizações. Mostra envio, fila e recebimento confirmado pelo registro local. Erros mantêm o rascunho e não reenviam automaticamente. Perguntas de múltipla escolha continuam no Codex.
+- **Permissões do Codex pela Ilha**: Permitir e Negar devolvem a decisão ao hook. Pedidos paralelos ficam em fila por sessão; cada clique e atalho confirma o pedido exibido. Tempo esgotado ou encerramento do pedido devolve o controle ao Codex. Depois de atualizar, desligue e ligue a conexão Codex e autorize novamente os hooks.
+
+### Corrigido
+
+- **Altura do painel**: rolagem interna mantém o editor e os cartões acessíveis na janela da Ilha.
+- **Sessões escondidas**: a aba IA mostra todas as sessões retidas e coloca permissões e perguntas primeiro. Pendências antigas são preservadas mesmo com o limite de sessões recentes atingido.
+- **Perguntas sem permissão**: passam a abrir a Ilha automaticamente quando a opção está ativada, inclusive no modo linha.
+
 ## [0.2.4] - 2026-12-08
 
 ### Corrigido

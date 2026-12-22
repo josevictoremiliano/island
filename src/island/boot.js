@@ -63,8 +63,11 @@ $('#tab-ai').addEventListener('click', async e => {
   const d = e.target.closest('[data-decide]');
   if (d) {
     delete errors[d.dataset.id];
-    try { await invoke('decide', { sessionId: d.dataset.id, behavior: d.dataset.decide }); }
+    const buttons = [...d.closest('.btns').querySelectorAll('button')];
+    buttons.forEach(b => { b.disabled = true; });
+    try { await invoke('decide', { sessionId: d.dataset.id, requestId: Number(d.dataset.request), behavior: d.dataset.decide }); }
     catch (err) { errors[d.dataset.id] = String(err); render(); }
+    finally { buttons.forEach(b => { b.disabled = false; }); }
     return;
   }
   const x = e.target.closest('[data-dismiss]');

@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use crate::server::PORT;
 
 const EVENTS: [&str; 12] = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest", "Stop", "SessionEnd", "Interrupt", "PreCompact", "PostCompact", "SubagentStart", "SubagentStop"];
+pub const PERMISSION_TIMEOUT_S: u64 = 600;
 
 fn home() -> Option<PathBuf> {
     std::env::var_os("CODEX_HOME").map(PathBuf::from).or_else(|| dirs::home_dir().map(|h| h.join(".codex")))
@@ -39,9 +40,10 @@ pub fn found() -> bool {
 }
 
 /// No quotes, no `&` and no `@` at the start of a word: older Codex versions and PowerShell break on those.
-fn command(token: &str) -> String {
+fn command(token: &str, event: &str) -> String {
+    let timeout = if event == "PermissionRequest" { PERMISSION_TIMEOUT_S } else { 3 };
     format!(
-        "curl.exe -s -m 3 --noproxy 127.0.0.1 -H X-Island-Token:{token} -H Content-Type:application/json -d@- http://127.0.0.1:{PORT}/codex"
+        "curl.exe -s --connect-timeout 1 -m {timeout} --noproxy 127.0.0.1 -H X-Island-Token:{token} -H Content-Type:application/json -d@- http://127.0.0.1:{PORT}/codex"
     )
 }
 
@@ -121,9 +123,10 @@ fn configure(config: &mut Value, token: &str) {
     }
     let hooks = hooks.as_object_mut().unwrap();
     for event in EVENTS {
-        // Await this tiny local POST so lifecycle events cannot overtake tool events.
-        // An unavailable island costs at most 3 s; the response never decides permissions.
-        let hook = json!({ "type": "command", "command": command(token), "statusMessage": "Ilha", "timeout": if matches!(event, "SessionEnd" | "Interrupt") { 3 } else { 5 } });
+        // Only an approval waits for the user. A closed island fails to connect quickly.
+        let timeout = if event == "PermissionRequest" { PERMISSION_TIMEOUT_S }
+            else if matches!(event, "SessionEnd" | "Interrupt") { 3 } else { 5 };
+        let hook = json!({ "type": "command", "command": command(token, event), "statusMessage": "Ilha", "timeout": timeout });
         let groups = hooks.entry(event).or_insert_with(|| json!([]));
         if !groups.is_array() {
             *groups = json!([]);
@@ -146,7 +149,7 @@ mod tests {
     fn updates_old_hooks_without_removing_other_integrations() {
         let other = json!({"type":"command","command":"other-tool"});
         let mut config = json!({"description":"personal hooks","hooks":{
-            "PreToolUse":[{"matcher":"Bash","hooks":[other.clone(),{"type":"command","command":command("old"),"async":true}]}]
+            "PreToolUse":[{"matcher":"Bash","hooks":[other.clone(),{"type":"command","command":command("old", "PreToolUse"),"async":true}]}]
         }});
         configure(&mut config, "new");
         let once = config.clone();
@@ -160,6 +163,13 @@ mod tests {
             assert_eq!(ours.len(), 1, "{event}");
             assert_ne!(ours[0]["async"], true);
             assert!(ours[0]["command"].as_str().unwrap().contains("Token:new"));
+            if event == "PermissionRequest" {
+                assert_eq!(ours[0]["timeout"], PERMISSION_TIMEOUT_S);
+                assert!(ours[0]["command"].as_str().unwrap().contains("-m 600 "));
+            } else {
+                assert!(ours[0]["command"].as_str().unwrap().contains("-m 3 "));
+            }
+            assert!(ours[0]["command"].as_str().unwrap().contains("--connect-timeout 1 "));
         }
         assert_eq!(config["hooks"]["Interrupt"][0]["hooks"][0]["timeout"], 3);
         strip(&mut config);

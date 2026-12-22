@@ -17,6 +17,8 @@ A janela da ilha é bem maior que a pílula visível. Para os cliques passarem p
 | `core.rs` | O estado central: sessões das IAs, permissões esperando resposta, histórico, uso, avisos (`notice`) e configurações |
 | `config.rs` | `Config` salva em `%APPDATA%\dev.ilha.desktop\config.json` (todos os campos têm padrão) |
 | `server.rs` | Servidor HTTP em `127.0.0.1:47900`: `/hook` (Claude Code), `/codex`, `/status` (status line). Exige o token |
+| `permissions.rs` | Fila de decisões dos hooks: identifica cada pedido, mantém aprovações paralelas e rejeita cliques em pedidos encerrados |
+| `codex_reply.rs` | Envia texto via `codex queue` ao UUID verificado da conversa e acompanha o recebimento pelo registro local; recibos ficam na memória |
 | `claude.rs` / `codex.rs` | Liga e desliga os ganchos em `~/.claude/settings.json` e `~/.codex/hooks.json` |
 | `codex_activity.rs` | Traduz ferramentas, patches, falhas e interrupções do Codex para o estado das sessões |
 | `hover.rs` | Clique atravessando a parte vazia da janela |
@@ -59,6 +61,7 @@ Scripts comuns (não módulos), carregados em ordem pelo `island.html`. Eles div
 | `../markdown.js` / `../markdown.css` | Respostas formatadas com Marked e sanitização nativa, ou DOMPurify em WebView2 antigo; bibliotecas locais em `src/vendor`, atualizadas por `npm install` |
 | `bar.js` | A barra compacta |
 | `ai.js` | Aba IA e uso dos planos |
+| `reply.js` | Campo de resposta ao Codex, destino explícito, rascunhos por conversa e recibos; o editor permanece no DOM durante atualizações |
 | `music.js` | Música e letra |
 | `tray.js` | Bandeja de arquivos, área de transferência, rede, seus apps |
 | `calendar.js` | Agenda |

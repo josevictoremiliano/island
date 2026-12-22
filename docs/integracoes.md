@@ -37,10 +37,28 @@ A status line só roda no **terminal**. Na aba Code do app Claude ela não roda;
 O Codex lê `~/.codex/hooks.json`, no mesmo formato, mas só aceita ganchos de **comando**. `codex.rs` registra, para `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PermissionRequest`, `Stop`, `SessionEnd`, `Interrupt`, `PreCompact`, `PostCompact`, `SubagentStart` e `SubagentStop`:
 
 ```
-curl.exe -s -m 3 --noproxy 127.0.0.1 -H X-Island-Token:<token> -H Content-Type:application/json -d@- http://127.0.0.1:47900/codex
+curl.exe -s --connect-timeout 1 -m 3 --noproxy 127.0.0.1 -H X-Island-Token:<token> -H Content-Type:application/json -d@- http://127.0.0.1:47900/codex
 ```
 
-Sem aspas, sem `&` e sem `@` no começo de uma palavra, porque versões antigas do Codex e o PowerShell quebram com isso. Os ganchos aguardam somente o POST local (limite de 3 segundos no `curl`). O ciclo de vida do Codex usa o `turn_id` para rejeitar eventos duplicados ou atrasados, sem depender da ordem de chegada dos envios. A resposta da Ilha é vazia (`{}`) e não decide permissões: **as permissões do Codex são respondidas no próprio Codex**; a Ilha mostra a verificação como atividade, sem aviso ou som de pergunta. O evento também ocorre em aprovações automáticas; perguntas explícitas de `request_user_input` continuam gerando aviso.
+Sem aspas, sem `&` e sem `@` no começo de uma palavra, porque versões antigas do Codex e o PowerShell quebram com isso. Os eventos comuns aguardam somente o POST local (limite de 3 segundos no `curl`); a tentativa de conexão tem limite de 1 segundo quando a Ilha não está disponível. O ciclo de vida do Codex usa o `turn_id` para rejeitar eventos duplicados ou atrasados, sem depender da ordem de chegada dos envios.
+
+### Responder na mesma conversa
+
+Nos cartões do Codex com destino local verificado, **Responder** abre um editor estável com o projeto e os primeiros caracteres do UUID. Cada conversa mantém seu próprio rascunho. Atualizações de atividade não recriam a caixa de texto nem mudam seu destino. **Enviar** ou **Ctrl+Enter** envia; Enter normal cria uma linha, Esc fecha e preserva o texto.
+
+O backend chama o executável nativo do Codex com `queue --thread <UUID> --message <texto>`, pelo [comando oficial](https://learn.chatgpt.com/docs/cli/reference#codex-queue). Usa argumentos separados, sem shell, e aceita até 8.000 unidades UTF-16. A Ilha resolve o executável do ambiente do Codex ou da instalação no PATH/npm. Não cria uma conversa, não usa `exec resume` e não tenta tomar o controle da sessão aberta. Requer uma versão do Codex CLI com suporte a `queue`.
+
+O UUID é validado contra a sessão acompanhada e o cabeçalho do mesmo arquivo local de transcrição. A resposta do CLI precisa confirmar esse destino. O recibo inicialmente mostra **Na fila**; **Recebida pela conversa** só aparece quando um novo registro `response_item/message` de papel `user` com o texto enviado é observado depois do envio nesse mesmo arquivo. Saídas de ferramentas, eventos legados `user_message` e cópias dentro de `item_completed` não contam como confirmações adicionais. Os recibos e rascunhos ficam só na memória da Ilha; o próprio Codex mantém a fila persistente. A leitura do registro local é uma interface interna: se o formato mudar, o recibo pode continuar na fila mesmo após consumo.
+
+Uma mensagem pode aguardar enquanto o Codex trabalha ou quando o processamento automático está pausado. A Ilha não inicia um segundo agente nem reativa uma conversa interrompida. **Perguntas de múltipla escolha e permissões pendentes precisam ser resolvidas no fluxo correspondente**; enviar texto à fila não responde a `request_user_input`. Em caso de expiração ou resultado incerto do CLI, o rascunho é mantido e a Ilha orienta conferir o Codex antes de reenviar. Não há repetição automática.
+
+### Permissões do Codex
+
+O hook `PermissionRequest` usa o mesmo comando com `-m 600` e `timeout: 600`: a Ilha mantém a resposta HTTP aberta por até 590 segundos para você decidir. O cartão mostra o comando ou patch completo, os argumentos e o motivo quando disponível. **Permitir** devolve `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}`; **Negar** devolve `behavior: "deny"` com uma mensagem. Não há **Sempre permitir** para o Codex: `updatedPermissions` não é suportado nesse evento, conforme a [documentação oficial](https://learn.chatgpt.com/docs/hooks#permissionrequest).
+
+Cada decisão inclui o identificador do pedido mostrado no cartão. Um clique ou atalho antigo não pode aprovar outro pedido na mesma conversa. Pedidos paralelos da mesma sessão são apresentados um de cada vez; atividades de outras ferramentas não retiram uma aprovação pendente. Trocar de turno, interromper, encerrar a sessão ou desligar a conexão libera os pedidos sem decisão. Se ninguém responder a tempo, a Ilha devolve `{}` e o Codex segue seu fluxo normal de aprovação.
+
+Perguntas de `request_user_input` continuam sendo respondidas no próprio Codex; a Ilha apenas mostra a pergunta e o aviso. Com **Abrir a ilha sozinha** ativado, tanto perguntas quanto permissões abrem o painel. A aba IA mostra todas as sessões retidas, com permissões e perguntas primeiro; o limite habitual de oito sessões recentes não remove pendências mais antigas.
 
 `codex_activity.rs` interpreta os nomes e entradas próprios do Codex: `Bash` (nome usado pelos hooks para comandos, inclusive `exec_command`), `apply_patch`, planejamento, subagentes, perguntas e ferramentas MCP. Também aceita nomes nativos como `exec_command` e `shell_command`. Os cabeçalhos de `apply_patch` identificam todos os arquivos alterados, incluindo criação, remoção e movimentação, e a contagem só é atualizada após sucesso. O `tool_response` do Codex é o texto que o modelo lê: no `apply_patch` ele começa com `Exit code: N`, e isso marca o passo como falho (erros estruturados, como os de MCP, também). No `Bash` a resposta é só a saída do comando, sem código de saída, então a ilha não tem como saber se ele falhou; ferramentas paralelas mantêm visível a ação que ainda está rodando.
 

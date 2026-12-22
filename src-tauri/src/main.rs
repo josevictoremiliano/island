@@ -6,6 +6,7 @@ mod calendar;
 mod claude;
 mod clipboard;
 mod codex;
+mod codex_reply;
 mod codex_activity;
 mod codex_lifecycle;
 mod codex_usage;
@@ -17,6 +18,7 @@ mod links;
 mod lyrics;
 mod media;
 mod net;
+mod permissions;
 mod server;
 mod shelf;
 mod system;
@@ -239,8 +241,23 @@ fn set_claude(window: WebviewWindow, core: Shared, on: bool) -> Result<Snapshot,
 }
 
 #[tauri::command]
-fn decide(core: Shared, session_id: String, behavior: String) -> Result<(), String> {
-    core.decide(&session_id, &behavior)
+fn decide(core: Shared, session_id: String, request_id: u64, behavior: String) -> Result<(), String> {
+    core.decide(&session_id, request_id, &behavior)
+}
+
+#[tauri::command]
+async fn send_reply(window: WebviewWindow, core: Shared<'_>, session_id: String, message_id: String, text: String) -> Result<codex_reply::Receipt, String> {
+    if window.label() != "island" { return Err("Envie a mensagem pela Ilha.".into()); }
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || core.send_reply(&session_id, &message_id, &text))
+        .await.map_err(|_| "Não consegui confirmar o envio. Confira a conversa no Codex.".to_string())?
+}
+
+#[tauri::command]
+fn acquire_keyboard(window: WebviewWindow) -> Result<(), String> {
+    if window.label() != "island" { return Err("Comando disponível somente na Ilha.".into()); }
+    if let Ok(hwnd) = window.hwnd() { focus::remember_foreground_unless(hwnd.0 as isize); }
+    window.set_focus().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -598,6 +615,8 @@ fn main() {
             save_config,
             set_claude,
             decide,
+            send_reply,
+            acquire_keyboard,
             dismiss,
             clear_history,
             set_hit_rects,

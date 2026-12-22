@@ -81,8 +81,8 @@ function applyLook() {
 // ---------- expand / collapse ----------
 function shouldExpand() {
   const guard = !!distraction && Date.now() < distraction.until;
-  if (tucked) return pinned || dragging || guard || (S?.cfg.auto_expand && needsYou());
-  return armed || pinned || dragging || guard || (S?.cfg.auto_expand && needsYou());
+  if (tucked) return replyEditing || pinned || dragging || guard || (S?.cfg.auto_expand && needsYou());
+  return replyEditing || armed || pinned || dragging || guard || (S?.cfg.auto_expand && needsYou());
 }
 
 // ---------- tucked: right click folds the island into a thin line at the top ----------
